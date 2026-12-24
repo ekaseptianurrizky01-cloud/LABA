@@ -1,21 +1,24 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { postgresPool, closePostgres } from "../src/server/database.ts";
 
 try {
   const pool = postgresPool();
   const client = await pool.connect();
   try {
+    const migrationsDir = new URL("../migrations/", import.meta.url);
+    const files = (await readdir(migrationsDir))
+      .filter((name) => name.endsWith(".sql"))
+      .sort();
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(1279345218)");
-    await client.query(
-      await readFile(
-        new URL("../migrations/001_initial.sql", import.meta.url),
-        "utf8",
-      ),
-    );
+    for (const file of files) {
+      await client.query(
+        await readFile(new URL(file, migrationsDir), "utf8"),
+      );
+    }
     await client.query("COMMIT");
     console.log(
-      "Migrasi LABA selesai. Skema privat laba siap. Data SQLite lokal tidak diubah.",
+      `Migrasi LABA selesai (${files.join(", ")}). Skema privat laba siap. Data SQLite lokal tidak diubah.`,
     );
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});

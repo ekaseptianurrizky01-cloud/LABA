@@ -13,12 +13,12 @@
 
 ## Mengapa dipisahkan?
 
-- domain: aturan hitung yang bisa dites sendiri.
-- server/database: pembukaan dan struktur penyimpanan.
-- server/pos-service: alur bisnis dan transaksi atomik.
-- app/api: pintu HTTP.
-- components: tampilan berdasarkan tugas pengguna.
-- app/page: navigasi dan penghubung state.
+- domain: aturan hitung (`calculateSale`, pajak, validasi tanggal dan input) yang bisa dites sendiri.
+- server/database: pembukaan dan struktur penyimpanan SQLite / PostgreSQL (`migrations/*.sql`).
+- server/pos-service: alur bisnis dan transaksi atomik (checkout, refund, katalog/arsip, stok & opname, pengeluaran, pengaturan).
+- app/api: pintu HTTP GET/POST dengan validasi origin.
+- components: tampilan per modul (`Checkout`, `Catalog`, `Inventory`, `History`, `Reports`, `Settings`, `Chart`, `ReceiptModal`, `ConfirmDialog`).
+- app/page: navigasi, dashboard ringkas, notifikasi, dan penghubung state.
 
 ## Cara menjelaskan saat presentasi
 
@@ -30,8 +30,8 @@ Tulis aturan di domain jika ada perhitungan. Tambahkan operasi di service dengan
 
 ## Refund
 
-Refund mengembalikan stok hanya sekali dan memberi status refunded; catatan penjualan tetap ada. Laporan saat ini mengecualikan penjualan refunded dari tanggal penjualan semula. Ini bukan pembukuan akuntansi dengan jurnal refund pada tanggal kejadian.
+Refund mengembalikan stok hanya sekali dan memberi status refunded beserta waktu `refunded_at`; catatan penjualan tetap ada. Laporan saat ini mengecualikan penjualan refunded dari tanggal penjualan semula. Ini bukan pembukuan akuntansi dengan jurnal refund pada tanggal kejadian.
 
 ## Operasional lokal
 
-Cadangkan file data/laba.sqlite saat server mati. Jangan menghapus file ini untuk sekadar mereset tampilan. Perubahan struktur tabel berikutnya harus dibuat sebagai migrasi; CREATE TABLE IF NOT EXISTS tidak mengubah kolom yang sudah ada.
+Cadangkan file `data/laba.sqlite` saat server mati atau gunakan tombol **Unduh backup data (JSON)** di tab Pengaturan. Jangan menghapus file database untuk sekadar mereset tampilan. Perubahan struktur tabel berikutnya dibuat sebagai migrasi (`migrations/002_enhancements.sql` dan `ensureColumn` di `src/server/sqlite.ts`).

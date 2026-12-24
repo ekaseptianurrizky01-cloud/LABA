@@ -1,0 +1,15 @@
+ALTER TABLE laba.products ADD COLUMN IF NOT EXISTS active integer NOT NULL DEFAULT 1 CHECK(active IN (0,1));
+ALTER TABLE laba.sales ADD COLUMN IF NOT EXISTS tax bigint NOT NULL DEFAULT 0;
+ALTER TABLE laba.sales ADD COLUMN IF NOT EXISTS note text NOT NULL DEFAULT '';
+ALTER TABLE laba.sales ADD COLUMN IF NOT EXISTS refunded_at text;
+ALTER TABLE laba.expenses ADD COLUMN IF NOT EXISTS category text NOT NULL DEFAULT 'Operasional';
+ALTER TABLE laba.expenses ADD COLUMN IF NOT EXISTS created_at text NOT NULL DEFAULT '';
+ALTER TABLE laba.settings ADD COLUMN IF NOT EXISTS low_stock_threshold integer NOT NULL DEFAULT 5;
+ALTER TABLE laba.settings ADD COLUMN IF NOT EXISTS tax_percent integer NOT NULL DEFAULT 0;
+ALTER TABLE laba.settings ADD COLUMN IF NOT EXISTS address text NOT NULL DEFAULT '';
+ALTER TABLE laba.settings ADD COLUMN IF NOT EXISTS phone text NOT NULL DEFAULT '';
+ALTER TABLE laba.settings ADD COLUMN IF NOT EXISTS receipt_note text NOT NULL DEFAULT 'Terima kasih telah berbelanja!';
+CREATE INDEX IF NOT EXISTS expenses_business_day_idx ON laba.expenses(business_day);
+CREATE INDEX IF NOT EXISTS stock_movements_product_id_idx ON laba.stock_movements(product_id);
+REVOKE ALL ON ALL TABLES IN SCHEMA laba FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA laba FROM PUBLIC, anon, authenticated;

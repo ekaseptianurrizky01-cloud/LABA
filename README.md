@@ -13,7 +13,7 @@ Database dibuat otomatis di data/laba.sqlite. Produk awal adalah contoh; riwayat
 
 ## Yang sudah bisa dipakai secara lokal
 
-Kasir dengan diskon, pembayaran manual dan kembalian; katalog produk/layanan; penyesuaian stok; struk dan refund; pengeluaran; laporan serta chart tujuh hari; ekspor CSV; pengaturan usaha.
+Kasir dengan scan SKU/barcode (Enter), filter kategori, diskon nominal/persen, pajak opsional, catatan transaksi, pembayaran & kembalian cepat, serta struk langsung siap cetak; katalog produk/layanan dengan satuan jual, barcode, stok awal, muat produk contoh sesuai jenis usaha, atur stok langsung dari katalog, dan arsip/hapus aman; persediaan dengan penyesuaian stok, stok opname, dan riwayat pergerakan stok; riwayat transaksi dengan pencarian, filter, dan refund; laporan periode (hari ini hingga kustom), produk terlaris, metode pembayaran, chart tujuh hari, daftar & hapus pengeluaran, ekspor CSV transaksi dan pengeluaran; serta pengaturan usaha, struk, tema Gelap/Terang, dan unduh backup JSON.
 
 ## Urutan membaca kode
 

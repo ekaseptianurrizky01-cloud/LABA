@@ -24,8 +24,18 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const origin = request.headers.get("origin");
-    if (origin && new URL(origin).host !== request.headers.get("host"))
-      return NextResponse.json({ error: "Origin ditolak" }, { status: 403 });
+    const host =
+      request.headers.get("x-forwarded-host") || request.headers.get("host");
+    if (origin) {
+      let originHost = "";
+      try {
+        originHost = new URL(origin).host;
+      } catch {
+        return NextResponse.json({ error: "Origin ditolak" }, { status: 403 });
+      }
+      if (originHost !== host)
+        return NextResponse.json({ error: "Origin ditolak" }, { status: 403 });
+    }
     const body = await request.json();
     if (!body || typeof body !== "object" || Array.isArray(body))
       return NextResponse.json(

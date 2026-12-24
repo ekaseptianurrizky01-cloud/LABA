@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calculateSale, type Product } from "../src/domain/sale.ts";
+import {
+  calculateSale,
+  dateString,
+  optionalText,
+  type Product,
+} from "../src/domain/sale.ts";
 const p: Product = {
   id: 1,
   sku: "A",
@@ -72,3 +77,36 @@ test("jumlah pecahan ditolak", () =>
       calculateSale([p], [{ productId: 1, quantity: 1.5 }], 0, 0, "Transfer"),
     /Jumlah/,
   ));
+test("pajak dihitung pada total tanpa menggelembungkan laba", () => {
+  const s = calculateSale(
+    [p],
+    [{ productId: 1, quantity: 2 }],
+    8000,
+    220000,
+    "Tunai",
+    10,
+  );
+  assert.equal(s.subtotal, 198000);
+  assert.equal(s.tax, 19000);
+  assert.equal(s.total, 209000);
+  assert.equal(s.profit, 80000);
+  assert.equal(s.change, 11000);
+});
+test("produk yang diarsipkan ditolak saat checkout", () =>
+  assert.throws(
+    () =>
+      calculateSale(
+        [{ ...p, active: 0 }],
+        [{ productId: 1, quantity: 1 }],
+        0,
+        100000,
+        "Tunai",
+      ),
+    /diarsipkan/,
+  ));
+test("validasi tanggal dan teks opsional bekerja benar", () => {
+  assert.equal(dateString("2026-12-24", "Tanggal"), "2026-12-24");
+  assert.throws(() => dateString("2026-02-30", "Tanggal"), /tidak valid/);
+  assert.equal(optionalText(undefined, "Catatan"), "");
+  assert.equal(optionalText("  Meja 3 ", "Catatan"), "Meja 3");
+});
