@@ -14,7 +14,7 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [dbError, setDbError] = useState("");
 
-  async function refreshSession() {
+  async function refreshSession(): Promise<AuthUser | null> {
     try {
       const r = await fetch("/api/auth/me", { cache: "no-store" });
       const data = await r.json().catch(() => ({}));
@@ -22,13 +22,15 @@ export default function HomePage() {
         const suffix = data.code ? ` (Kode: ${data.code})` : "";
         setDbError((data.error || "Database belum dapat diakses") + suffix);
         setUser(null);
-        return;
+        return null;
       }
       setUser(data.user || null);
       setPlatform(data.platform || null);
       setDbError("");
+      return data.user || null;
     } catch (e) {
       setDbError(e instanceof Error ? e.message : "Koneksi terputus");
+      return null;
     } finally {
       setLoading(false);
     }
@@ -60,9 +62,14 @@ export default function HomePage() {
       <LandingPage
         platform={platform}
         initialDbError={dbError}
-        onSuccess={async () => {
+        onSuccess={async (loggedInUser) => {
           setLoading(true);
-          await refreshSession();
+          const sessionUser = await refreshSession();
+          if (loggedInUser && !sessionUser) {
+            setDbError(
+              "Login diterima, tetapi browser/preview ini memblokir cookie sesi (mis. VS Code Simple Browser iframe). Buka aplikasi langsung di tab Chrome/browser penuh.",
+            );
+          }
         }}
       />
     );
@@ -82,7 +89,9 @@ export default function HomePage() {
         username={user.username}
         platform={platform}
         requests={[]}
-        onRefreshStatus={refreshSession}
+        onRefreshStatus={async () => {
+          await refreshSession();
+        }}
         onLogout={handleLogout}
         onSelectBasic={async () => {
           const r = await fetch("/api", {
@@ -112,7 +121,9 @@ export default function HomePage() {
   return (
     <PosWorkspace
       user={user}
-      onUserRefresh={refreshSession}
+      onUserRefresh={async () => {
+        await refreshSession();
+      }}
       onLogout={handleLogout}
     />
   );

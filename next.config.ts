@@ -1,6 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: [
+    "*.app.github.dev",
+    "**.app.github.dev",
+    "*.githubpreview.dev",
+    "**.githubpreview.dev",
+  ],
   experimental: {
     agentUpgrade: "security",
   },

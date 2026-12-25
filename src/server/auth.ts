@@ -131,15 +131,30 @@ export function buildClearSessionCookieHeader(request: Request): string {
   return parts.join("; ");
 }
 
+function normalizeOriginHost(raw: string | null): string {
+  return (raw || "")
+    .split(",")[0]
+    .trim()
+    .toLowerCase()
+    .replace(/:(443|80)$/, "");
+}
+
 export function verifySameOrigin(request: Request): boolean {
+  const fetchSite = (request.headers.get("sec-fetch-site") || "").trim().toLowerCase();
+  if (fetchSite === "cross-site") return false;
   const origin = request.headers.get("origin");
   if (!origin) return true;
   try {
-    const originHost = new URL(origin).host;
-    const rawHost =
-      request.headers.get("x-forwarded-host") || request.headers.get("host");
-    const reqHost = rawHost ? rawHost.split(",")[0].trim() : "";
-    return !reqHost || originHost === reqHost;
+    const originHost = normalizeOriginHost(new URL(origin).host);
+    const candidates = [
+      normalizeOriginHost(request.headers.get("x-forwarded-host")),
+      normalizeOriginHost(request.headers.get("x-original-host")),
+      normalizeOriginHost(request.headers.get("host")),
+    ].filter(Boolean);
+    if (candidates.length === 0 || candidates.includes(originHost)) return true;
+    // Browsers enforce Sec-Fetch-Site: same-origin unforgeably even when a tunnel rewrites Host to 127.0.0.1.
+    if (fetchSite === "same-origin") return true;
+    return false;
   } catch {
     return false;
   }

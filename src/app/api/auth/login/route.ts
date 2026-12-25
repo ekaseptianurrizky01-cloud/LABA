@@ -9,7 +9,10 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   try {
     if (!verifySameOrigin(request)) {
-      return NextResponse.json({ error: "Origin ditolak" }, { status: 403 });
+      return NextResponse.json(
+        { error: "Origin ditolak", code: "ORIGIN_MISMATCH" },
+        { status: 403, headers: { "Cache-Control": "no-store" } },
+      );
     }
     const body = await request.json();
     const { sessionToken, user } = await loginUser({
@@ -25,7 +28,7 @@ export async function POST(request: Request) {
   } catch (error) {
     const result = apiError(error);
     return NextResponse.json(
-      { error: result.error },
+      { error: result.error, code: result.code || undefined },
       { status: result.status, headers: { "Cache-Control": "no-store" } },
     );
   }

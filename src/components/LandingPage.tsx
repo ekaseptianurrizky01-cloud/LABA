@@ -219,6 +219,13 @@ export default function LandingPage({
       </header>
 
       <main id="top">
+        {initialDbError && (
+          <div style={{ maxWidth: 1140, margin: "16px auto 0", padding: "0 24px" }}>
+            <div className="notification error" role="alert" style={{ marginBottom: 0 }}>
+              <span>{initialDbError}</span>
+            </div>
+          </div>
+        )}
         {/* Clean Flagship Hero */}
         <section className="lp-hero">
           <div className="lp-hero-inner">

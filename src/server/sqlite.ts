@@ -258,7 +258,7 @@ UPDATE platform_config SET saweria_business_url='https://saweria.co/raiQ' WHERE 
   // Always ensure the Admin Commander account exists (username: admin, password: ADMIN_PASSWORD or admin123).
   const adminUser = db.prepare("SELECT id FROM users WHERE username='admin'").get();
   if (!adminUser) {
-    const adminPassword = process.env.ADMIN_PASSWORD || "admin123";
+    const adminPassword = (process.env.ADMIN_PASSWORD || "").trim() || "admin123";
     db.prepare(
       `INSERT INTO users(username, display_name, password_hash, role, business_id, is_active, created_at)
        VALUES('admin', 'Admin Commander', ?, 'super_admin', NULL, 1, ?)`,

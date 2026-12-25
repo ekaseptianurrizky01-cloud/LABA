@@ -469,15 +469,33 @@ test("multi-tenant POS, transaksi atomik, Saweria upgrade, nota AI & Admin Comma
       150,
     );
 
-    // verifySameOrigin handles comma-separated x-forwarded-host headers cleanly
+    // verifySameOrigin handles comma-separated x-forwarded-host, :443 ports, and Sec-Fetch-Site cleanly
     const { verifySameOrigin } = await import("../src/server/auth.ts");
     const proxyReq = new Request("http://127.0.0.1:3000/api", {
       headers: {
         origin: "https://laba-pos.app.github.dev",
-        "x-forwarded-host": "laba-pos.app.github.dev, 127.0.0.1:3000",
+        "x-forwarded-host": "laba-pos.app.github.dev:443, 127.0.0.1:3000",
       },
     });
     assert.equal(verifySameOrigin(proxyReq), true);
+
+    const tunnelReq = new Request("http://127.0.0.1:3000/api/auth/login", {
+      headers: {
+        origin: "https://cautious-eureka-3000.app.github.dev",
+        host: "127.0.0.1:3000",
+        "sec-fetch-site": "same-origin",
+      },
+    });
+    assert.equal(verifySameOrigin(tunnelReq), true);
+
+    const attackerReq = new Request("http://127.0.0.1:3000/api/auth/login", {
+      headers: {
+        origin: "https://evil.example",
+        host: "127.0.0.1:3000",
+        "sec-fetch-site": "cross-site",
+      },
+    });
+    assert.equal(verifySameOrigin(attackerReq), false);
 
     // 10. Admin dashboard aggregates tenants accurately
     const dashboard = await getAdminDashboard();
