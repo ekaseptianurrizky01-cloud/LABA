@@ -1,4 +1,21 @@
 import type { Pool, PoolClient } from "pg";
+import { rootCertificates } from "node:tls";
+
+export function normalizeSslCa(raw: string): string[] {
+  let cleaned = raw.trim();
+  if (
+    (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+    (cleaned.startsWith("'") && cleaned.endsWith("'"))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+  const pem = cleaned
+    .replace(/\\\r?\n/g, "\n")
+    .replace(/\\n/g, "\n")
+    .replace(/\r\n/g, "\n");
+  const matches = pem.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g);
+  return matches && matches.length > 0 ? matches : [pem];
+}
 
 export type Row = Record<string, unknown>;
 export type Parameter = string | number | bigint | null;
@@ -52,6 +69,10 @@ export async function postgresPool(): Promise<Pool> {
     return number;
   });
 
+  const extraCa = process.env.DATABASE_SSL_CA?.trim()
+    ? normalizeSslCa(process.env.DATABASE_SSL_CA)
+    : [];
+
   shared.labaPostgres = new pgModule.Pool({
     connectionString: url.toString(),
     // Keep warm TLS connections alive so subsequent requests skip TCP/TLS handshake latency.
@@ -63,9 +84,7 @@ export async function postgresPool(): Promise<Pool> {
     allowExitOnIdle: true,
     ssl: {
       rejectUnauthorized: true,
-      ...(process.env.DATABASE_SSL_CA
-        ? { ca: process.env.DATABASE_SSL_CA.replace(/\\n/g, "\n") }
-        : {}),
+      ...(extraCa.length > 0 ? { ca: [...rootCertificates, ...extraCa] } : {}),
     },
   });
   shared.labaPostgres.on("error", () =>
