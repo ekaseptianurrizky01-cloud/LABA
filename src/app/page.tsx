@@ -1,33 +1,129 @@
 "use client";
-import { useEffect, useState } from "react";
-import Checkout from "../components/Checkout";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import Checkout, { type ExecuteResult } from "../components/Checkout";
 import Catalog from "../components/Catalog";
+import Inventory from "../components/Inventory";
 import History from "../components/History";
+import Reports from "../components/Reports";
+import Settings from "../components/Settings";
 import Chart from "../components/Chart";
-import { type State, money } from "../types";
+import ReceiptModal from "../components/ReceiptModal";
+import {
+  AlertIcon,
+  CatalogIcon,
+  DashboardIcon,
+  HistoryIcon,
+  InventoryIcon,
+  LabaMark,
+  MoonIcon,
+  PosIcon,
+  ReportsIcon,
+  SettingsIcon,
+  SunIcon,
+  TrendingUpIcon,
+  WalletIcon,
+} from "../components/Icons";
+import { formatDateTimeWib, money, receiptCode, type State } from "../types";
+
+const TABS = [
+  "Dashboard",
+  "Kasir",
+  "Produk & layanan",
+  "Persediaan",
+  "Riwayat",
+  "Laporan & insight",
+  "Pengaturan",
+] as const;
+
+type Tab = (typeof TABS)[number];
+
+const TAB_ICONS: Record<Tab, ReactNode> = {
+  Dashboard: <DashboardIcon size={17} />,
+  Kasir: <PosIcon size={17} />,
+  "Produk & layanan": <CatalogIcon size={17} />,
+  Persediaan: <InventoryIcon size={17} />,
+  Riwayat: <HistoryIcon size={17} />,
+  "Laporan & insight": <ReportsIcon size={17} />,
+  Pengaturan: <SettingsIcon size={17} />,
+};
+
+type Toast = {
+  text: string;
+  tone: "success" | "error" | "info";
+  receiptId?: number;
+};
+
+function initials(name: string) {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() || "")
+      .join("") || "LB"
+  );
+}
+
 export default function App() {
-  const [state, setState] = useState<State | null>(null),
-    [tab, setTab] = useState("Dashboard"),
-    [message, setMessage] = useState(""),
-    [loading, setLoading] = useState(true);
-  async function load() {
+  const [state, setState] = useState<State | null>(null);
+  const [tab, setTab] = useState<Tab>("Dashboard");
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [quickReceiptId, setQuickReceiptId] = useState<number | null>(null);
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
+
+  useEffect(() => {
     try {
-      const r = await fetch("/api");
+      const saved =
+        document.documentElement.dataset.theme === "light" ||
+        localStorage.getItem("laba-theme") === "light"
+          ? "light"
+          : "dark";
+      setTheme(saved);
+      document.documentElement.dataset.theme = saved;
+    } catch {
+      setTheme("dark");
+    }
+  }, []);
+
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem("laba-theme", next);
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  }
+
+  async function load() {
+    setLoading(true);
+    setLoadError("");
+    try {
+      const r = await fetch("/api", { cache: "no-store" });
       if (!r.ok) {
-        const error = await r.json().catch(() => ({}));
-        throw Error(error.error || "Database tidak dapat dimuat");
+        const err = await r.json().catch(() => ({}));
+        throw Error(err.error || "Database tidak dapat dimuat");
       }
       setState(await r.json());
     } catch (e) {
-      setMessage(String(e));
+      setLoadError(
+        e instanceof Error ? e.message : "Database tidak dapat dimuat",
+      );
     } finally {
       setLoading(false);
     }
   }
+
   useEffect(() => {
     load();
   }, []);
-  async function execute(body: Record<string, unknown>) {
+
+  async function execute(
+    body: Record<string, unknown>,
+  ): Promise<ExecuteResult> {
     try {
       const r = await fetch("/api", {
         method: "POST",
@@ -37,346 +133,474 @@ export default function App() {
       const data = await r.json();
       if (!r.ok) throw Error(data.error || "Gagal menyimpan");
       setState(data.state);
-      setMessage(
-        body.action === "checkout"
-          ? "Transaksi #" +
-              data.result.saleId +
-              " tersimpan. Buka Riwayat untuk struk."
-          : "Perubahan tersimpan.",
-      );
-      return true;
+
+      const action = String(body.action || "");
+      let text = "Perubahan tersimpan.";
+      let receiptId: number | undefined;
+      if (action === "checkout") {
+        receiptId = Number(data.result?.saleId);
+        text = `Transaksi ${receiptCode(receiptId)} tersimpan.`;
+      } else if (action === "refund") {
+        text = `Transaksi ${receiptCode(Number(body.saleId))} direfund dan stok dikembalikan.`;
+      } else if (action === "delete_product") {
+        text = data.result?.archived
+          ? "Produk memiliki riwayat transaksi sehingga diarsipkan."
+          : "Produk dihapus permanen dari katalog.";
+      } else if (action === "delete_expense") {
+        text = "Catatan pengeluaran dihapus.";
+      } else if (action === "stock_set") {
+        text = "Hasil stok opname disimpan.";
+      } else if (action === "seed_presets") {
+        const added = Number(data.result?.added ?? 0);
+        text =
+          added > 0
+            ? `${added} produk contoh ${data.result?.businessType} ditambahkan.`
+            : `Semua produk contoh ${data.result?.businessType} sudah ada di katalog.`;
+      }
+      setToast({ text, tone: "success", receiptId });
+      return { ok: true, result: data.result };
     } catch (e) {
-      setMessage(
-        e instanceof Error ? e.message : "Koneksi terputus, coba lagi",
-      );
-      return false;
+      setToast({
+        text: e instanceof Error ? e.message : "Koneksi terputus, coba lagi",
+        tone: "error",
+      });
+      return { ok: false };
     }
   }
-  if (!state)
+
+  const quickReceiptSale = useMemo(
+    () => state?.sales.find((s) => s.id === quickReceiptId) ?? null,
+    [state?.sales, quickReceiptId],
+  );
+
+  if (!state) {
     return (
       <main className="loading">
         <h1>LABA.</h1>
-        <p>{loading ? "Menyiapkan ruang usaha…" : message}</p>
-        <button onClick={load}>Coba lagi</button>
+        <p className="muted">
+          {loading ? "Menyiapkan ruang usaha…" : loadError}
+        </p>
+        {!loading && (
+          <div>
+            <button type="button" className="primary" onClick={load}>
+              Coba lagi
+            </button>
+          </div>
+        )}
       </main>
     );
-  const today = state.sales.filter(
-      (s) => s.business_day === state.businessDay && s.status === "paid",
-    ),
-    revenue = today.reduce((a, s) => a + s.total, 0),
-    profit = today.reduce((a, s) => a + s.profit, 0),
-    expenses = state.expenses
-      .filter((e) => e.business_day === state.businessDay)
-      .reduce((a, e) => a + e.amount, 0),
-    low = state.products.filter((p) => p.track_stock && p.stock <= 5);
-  const tabs = [
-    "Dashboard",
-    "Kasir",
-    "Produk & layanan",
-    "Persediaan",
-    "Riwayat",
-    "Laporan & insight",
-    "Pengaturan",
-  ];
+  }
+
+  const todaySales = state.sales.filter(
+    (s) => s.business_day === state.businessDay && s.status === "paid",
+  );
+  const revenue = todaySales.reduce((a, s) => a + s.total, 0);
+  const profit = todaySales.reduce((a, s) => a + s.profit, 0);
+  const todayExpenses = state.expenses
+    .filter((e) => e.business_day === state.businessDay)
+    .reduce((a, e) => a + e.amount, 0);
+  const lowProducts = state.products.filter(
+    (p) =>
+      p.active !== 0 &&
+      p.track_stock &&
+      p.stock <= state.settings.low_stock_threshold,
+  );
+  const recentSales = state.sales.slice(0, 5);
+
   return (
     <div className="shell">
       <aside>
-        <a className="logo" href="#">
-          <img src="/logo.svg" alt="LABA" width="112" height="27" />
-        </a>
-        <div className="business">
-          {state.settings.name}
-          <small>{state.settings.type}</small>
-        </div>
-        <nav>
-          {tabs.map((t, i) => (
+        <div className="aside-head">
+          <a
+            className="logo"
+            href="#dashboard"
+            onClick={(e) => {
+              e.preventDefault();
+              setTab("Dashboard");
+            }}
+          >
+            <LabaMark size={26} />
+          </a>
+          <div className="mobile-actions">
+            <span className="mobile-biz">{state.settings.name}</span>
             <button
+              type="button"
+              className="ghost small"
+              aria-label={
+                theme === "dark"
+                  ? "Ganti ke tema terang"
+                  : "Ganti ke tema gelap"
+              }
+              onClick={toggleTheme}
+            >
+              {theme === "dark" ? (
+                <SunIcon size={15} />
+              ) : (
+                <MoonIcon size={15} />
+              )}
+            </button>
+          </div>
+        </div>
+
+        <div className="business-card">
+          <div className="business-avatar">{initials(state.settings.name)}</div>
+          <div className="business-info">
+            <div className="business-name">{state.settings.name}</div>
+            <div className="business-type">{state.settings.type}</div>
+          </div>
+        </div>
+
+        <nav aria-label="Menu utama">
+          {TABS.map((t) => (
+            <button
+              type="button"
               className={tab === t ? "active" : ""}
               onClick={() => {
                 setTab(t);
-                setMessage("");
+                setToast(null);
               }}
               key={t}
             >
-              <span>{String(i + 1).padStart(2, "0")}</span>
-              {t}
+              <span className="nav-left">
+                {TAB_ICONS[t]}
+                <span>{t}</span>
+              </span>
+              {t === "Persediaan" && lowProducts.length > 0 && (
+                <span className="nav-pill">{lowProducts.length}</span>
+              )}
             </button>
           ))}
         </nav>
-        <div className="local">
-          Mode belajar lokal
-          <small>
-            Data tersimpan di perangkat ini.
-            <br />
-            Belum ada login / Supabase.
-          </small>
+
+        <div className="aside-footer">
+          <button type="button" className="theme-toggle" onClick={toggleTheme}>
+            <span>{theme === "dark" ? "Tema Gelap" : "Tema Terang"}</span>
+            {theme === "dark" ? <SunIcon size={15} /> : <MoonIcon size={15} />}
+          </button>
+          <div className="local">
+            <span className="status-dot" />
+            {state.mode === "postgres-single-business"
+              ? "PostgreSQL Cloud"
+              : "SQLite Lokal"}
+            <small>
+              {state.mode === "postgres-single-business"
+                ? "Terhubung ke database server."
+                : "Data tersimpan otomatis di perangkat."}
+            </small>
+          </div>
         </div>
       </aside>
+
       <main>
-        <header>
+        <header className="topbar">
           <div>
             <p className="eyebrow">
-              RUANG USAHA / {state.settings.type.toUpperCase()}
+              {state.settings.name.toUpperCase()} /{" "}
+              {state.settings.type.toUpperCase()}
             </p>
             <h1>{tab}</h1>
           </div>
-          <div className="date">
-            {new Date().toLocaleDateString("id-ID", {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-            })}
-            <small>Transaksi memakai zona Asia/Jakarta</small>
+          <div className="topbar-right">
+            <div className="date">
+              {new Intl.DateTimeFormat("id-ID", {
+                timeZone: "Asia/Jakarta",
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              }).format(new Date())}
+              <small>Hari usaha aktif: {state.businessDay} (WIB)</small>
+            </div>
+            {tab !== "Kasir" && (
+              <button
+                type="button"
+                className="primary topbar-cta"
+                onClick={() => setTab("Kasir")}
+              >
+                <PosIcon size={16} />
+                Buka kasir
+              </button>
+            )}
           </div>
         </header>
-        {message && (
-          <div className="notification" role="status">
-            {message}
-            <button onClick={() => setMessage("")}>×</button>
+
+        {toast && (
+          <div className={`notification ${toast.tone}`} role="status">
+            <span>{toast.text}</span>
+            <div className="notification-actions">
+              {toast.receiptId && (
+                <button
+                  type="button"
+                  className="small"
+                  onClick={() => setQuickReceiptId(toast.receiptId!)}
+                >
+                  Lihat / cetak struk
+                </button>
+              )}
+              <button
+                type="button"
+                className="close-toast"
+                aria-label="Tutup pemberitahuan"
+                onClick={() => setToast(null)}
+              >
+                ×
+              </button>
+            </div>
           </div>
         )}
+
         {tab === "Dashboard" && (
           <>
             <div className="stats">
-              {[
-                ["Omzet hari ini", money(revenue)],
-                ["Laba kotor", money(profit)],
-                ["Transaksi lunas", today.length],
-                ["Stok menipis", low.length + " produk"],
-              ].map(([l, v]) => (
-                <article className="panel" key={l}>
-                  <span>{l}</span>
-                  <b>{v}</b>
-                </article>
-              ))}
+              <article className="panel">
+                <div className="kpi-head">
+                  <span>Omzet hari ini</span>
+                  <div className="kpi-icon">
+                    <WalletIcon size={16} />
+                  </div>
+                </div>
+                <b className="num">{money(revenue)}</b>
+                <div className="stat-sub">
+                  {todaySales.length} transaksi lunas
+                </div>
+              </article>
+              <article className="panel">
+                <div className="kpi-head">
+                  <span>Laba kotor hari ini</span>
+                  <div className="kpi-icon success">
+                    <TrendingUpIcon size={16} />
+                  </div>
+                </div>
+                <b className="num">{money(profit)}</b>
+                <div className="stat-sub">
+                  Margin:{" "}
+                  {revenue > 0 ? ((profit / revenue) * 100).toFixed(1) : "0.0"}%
+                </div>
+              </article>
+              <article className="panel">
+                <div className="kpi-head">
+                  <span>Pengeluaran hari ini</span>
+                  <div className="kpi-icon warning">
+                    <ReportsIcon size={16} />
+                  </div>
+                </div>
+                <b className="num">{money(todayExpenses)}</b>
+                <div className="stat-sub">
+                  Sisa bersih:{" "}
+                  <span className="num">{money(profit - todayExpenses)}</span>
+                </div>
+              </article>
+              <article className="panel">
+                <div className="kpi-head">
+                  <span>Stok perlu dicek</span>
+                  <div
+                    className={`kpi-icon ${lowProducts.length > 0 ? "danger" : "success"}`}
+                  >
+                    <AlertIcon size={16} />
+                  </div>
+                </div>
+                <b className="num">{lowProducts.length} produk</b>
+                <div className="stat-sub">
+                  Batas ≤ {state.settings.low_stock_threshold}
+                </div>
+              </article>
             </div>
+
             <div className="two-columns">
               <section className="panel">
                 <div className="section-head">
-                  <h2>Penjualan tujuh hari</h2>
-                  <span>Data transaksi aktual lokal</span>
+                  <h2>Omzet & laba 7 hari terakhir</h2>
+                  <div className="legend-row">
+                    <span>
+                      <span
+                        className="legend-dot"
+                        style={{ background: "var(--accent)" }}
+                      />
+                      Omzet
+                    </span>
+                    <span>
+                      <span
+                        className="legend-dot"
+                        style={{ background: "var(--success)" }}
+                      />
+                      Laba kotor
+                    </span>
+                  </div>
                 </div>
                 <Chart sales={state.sales} />
               </section>
+
               <section className="panel">
-                <h2>Perlu diperiksa</h2>
-                {low.map((p) => (
-                  <div className="cart-line" key={p.id}>
-                    <span>{p.name}</span>
-                    <b>{p.stock} unit</b>
+                <div className="section-head">
+                  <h2>Stok perlu diperhatikan</h2>
+                  <button
+                    type="button"
+                    className="ghost small"
+                    onClick={() => setTab("Persediaan")}
+                  >
+                    Kelola stok →
+                  </button>
+                </div>
+                {!lowProducts.length ? (
+                  <p className="muted">
+                    Semua produk aktif memiliki stok di atas{" "}
+                    {state.settings.low_stock_threshold}.
+                  </p>
+                ) : (
+                  <div style={{ display: "grid", gap: 6 }}>
+                    {lowProducts.slice(0, 6).map((p) => (
+                      <div className="cart-line" key={p.id}>
+                        <div>
+                          <strong>{p.name}</strong>
+                          <small className="mono">{p.sku}</small>
+                        </div>
+                        <span
+                          className={`badge ${p.stock === 0 ? "danger" : "warning"}`}
+                        >
+                          {p.stock === 0
+                            ? "Habis"
+                            : `${p.stock} ${p.unit || "pcs"}`}
+                        </span>
+                      </div>
+                    ))}
                   </div>
-                ))}
-                {!low.length && (
-                  <p>Persediaan di atas batas peringatan 5 unit.</p>
                 )}
-                <button onClick={() => setTab("Persediaan")}>
-                  Kelola stok →
-                </button>
-                <p className="fine">
-                  Laba kotor belum dikurangi pengeluaran operasional.
-                </p>
               </section>
             </div>
-            <button className="primary" onClick={() => setTab("Kasir")}>
-              Buka kasir →
-            </button>
-          </>
-        )}
-        {tab === "Kasir" && (
-          <Checkout products={state.products} execute={execute} />
-        )}
-        {tab === "Produk & layanan" && (
-          <Catalog products={state.products} execute={execute} />
-        )}
-        {tab === "Riwayat" && <History sales={state.sales} execute={execute} />}
-        {tab === "Persediaan" && (
-          <section className="panel">
-            <h2>Penyesuaian stok</h2>
-            <p className="muted">
-              Gunakan jumlah positif untuk barang masuk dan negatif untuk
-              koreksi keluar. Penjualan mengurangi stok otomatis.
-            </p>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const form = e.currentTarget,
-                  f = new FormData(form);
-                if (
-                  await execute({
-                    action: "stock",
-                    productId: Number(f.get("productId")),
-                    quantity: Number(f.get("quantity")),
-                    reason: f.get("reason"),
-                  })
-                )
-                  form.reset();
-              }}
-            >
-              <div className="form-grid">
-                <label>
-                  Produk
-                  <select name="productId">
-                    {state.products
-                      .filter((p) => p.track_stock)
-                      .map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} · {p.stock} unit
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                <label>
-                  Perubahan jumlah
-                  <input
-                    name="quantity"
-                    type="number"
-                    required
-                    defaultValue="1"
-                  />
-                </label>
-                <label>
-                  Alasan
-                  <input
-                    name="reason"
-                    required
-                    placeholder="Pembelian supplier / koreksi"
-                  />
-                </label>
-              </div>
-              <button className="primary">Simpan pergerakan</button>
-            </form>
-          </section>
-        )}
-        {tab === "Laporan & insight" && (
-          <>
-            <div className="stats">
-              {[
-                ["Omzet hari ini", money(revenue)],
-                ["Laba kotor", money(profit)],
-                ["Biaya tercatat", money(expenses)],
-                ["Hasil setelah biaya tercatat", money(profit - expenses)],
-              ].map(([l, v]) => (
-                <article className="panel" key={l}>
-                  <span>{l}</span>
-                  <b>{v}</b>
-                </article>
-              ))}
-            </div>
+
             <section className="panel">
-              <h2>Insight berbasis aturan</h2>
-              <p>
-                Margin kotor hari ini:{" "}
-                <b>{revenue ? ((profit / revenue) * 100).toFixed(1) : "0"}%</b>.{" "}
-                {low.length
-                  ? low.length + " produk memiliki stok 5 unit atau kurang."
-                  : "Tidak ada stok rendah."}
-              </p>
-              <p className="muted">
-                Ringkasan dihitung dari data lokal. Ini belum merupakan jawaban
-                model AI. Hasil setelah biaya tercatat bukan laporan laba bersih
-                akuntansi lengkap.
-              </p>
-              <button
-                onClick={() => {
-                  const rows = [
-                    ["ID", "Tanggal", "Total", "Laba kotor", "Status"],
-                    ...state.sales.map((s) => [
-                      s.id,
-                      s.created_at,
-                      s.total,
-                      s.profit,
-                      s.status,
-                    ]),
-                  ];
-                  const url = URL.createObjectURL(
-                    new Blob(
-                      ["\uFEFF" + rows.map((r) => r.join(",")).join("\n")],
-                      { type: "text/csv;charset=utf-8" },
-                    ),
-                  );
-                  const a = document.createElement("a");
-                  a.href = url;
-                  a.download = "laba-transaksi.csv";
-                  a.click();
-                  URL.revokeObjectURL(url);
-                }}
-              >
-                Ekspor transaksi CSV
-              </button>
-            </section>
-            <section className="panel">
-              <h2>Catat pengeluaran</h2>
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const form = e.currentTarget,
-                    f = new FormData(form);
-                  if (
-                    await execute({
-                      action: "expense",
-                      label: f.get("label"),
-                      amount: Number(f.get("amount")),
-                    })
-                  )
-                    form.reset();
-                }}
-              >
-                <div className="form-grid">
-                  <label>
-                    Keterangan
-                    <input name="label" required />
-                  </label>
-                  <label>
-                    Nominal
-                    <input name="amount" type="number" min="1" required />
-                  </label>
+              <div className="section-head">
+                <h2>Transaksi terbaru</h2>
+                <div className="toolbar-group">
+                  <button
+                    type="button"
+                    className="ghost small"
+                    onClick={() => setTab("Riwayat")}
+                  >
+                    Semua riwayat →
+                  </button>
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => setTab("Kasir")}
+                  >
+                    <PosIcon size={16} />
+                    Buka kasir
+                  </button>
                 </div>
-                <button className="primary">Simpan biaya</button>
-              </form>
+              </div>
+              {!recentSales.length ? (
+                <p className="muted">
+                  Belum ada transaksi tercatat. Klik <b>Buka kasir</b> untuk
+                  memulai penjualan pertama.
+                </p>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Struk</th>
+                        <th>Waktu</th>
+                        <th>Metode</th>
+                        <th>Total</th>
+                        <th>Status</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {recentSales.map((s) => (
+                        <tr key={s.id}>
+                          <td className="mono">
+                            <strong>{receiptCode(s.id)}</strong>
+                          </td>
+                          <td>{formatDateTimeWib(s.created_at)}</td>
+                          <td>{s.method}</td>
+                          <td className="num">{money(s.total)}</td>
+                          <td>
+                            <span
+                              className={`badge ${s.status === "paid" ? "success" : "danger"}`}
+                            >
+                              {s.status === "paid" ? "Lunas" : "Refund"}
+                            </span>
+                          </td>
+                          <td style={{ textAlign: "right" }}>
+                            <button
+                              type="button"
+                              className="small"
+                              onClick={() => setQuickReceiptId(s.id)}
+                            >
+                              Struk
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </section>
           </>
         )}
-        {tab === "Pengaturan" && (
-          <section className="panel">
-            <h2>Profil usaha</h2>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget);
-                await execute({
-                  action: "settings",
-                  name: f.get("name"),
-                  type: f.get("type"),
-                });
-              }}
-            >
-              <div className="form-grid">
-                <label>
-                  Nama usaha
-                  <input
-                    name="name"
-                    defaultValue={state.settings.name}
-                    required
-                  />
-                </label>
-                <label>
-                  Jenis usaha
-                  <select name="type" defaultValue={state.settings.type}>
-                    {["Retail", "Kuliner", "Jasa", "Lainnya"].map((t) => (
-                      <option key={t}>{t}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <button className="primary">Simpan pengaturan</button>
-            </form>
-            <p className="fine">
-              Mode lokal untuk belajar. Login, pemisahan beberapa usaha, AI
-              eksternal, resep bahan, dan pembayaran subscription disiapkan pada
-              tahap integrasi server.
-            </p>
-          </section>
+
+        {tab === "Kasir" && (
+          <Checkout
+            products={state.products}
+            settings={state.settings}
+            execute={execute}
+            onCompleted={(saleId) => setQuickReceiptId(saleId)}
+          />
         )}
+
+        {tab === "Produk & layanan" && (
+          <Catalog
+            products={state.products}
+            settings={state.settings}
+            execute={execute}
+          />
+        )}
+
+        {tab === "Persediaan" && (
+          <Inventory
+            products={state.products}
+            stockMovements={state.stockMovements}
+            settings={state.settings}
+            execute={execute}
+          />
+        )}
+
+        {tab === "Riwayat" && (
+          <History
+            sales={state.sales}
+            settings={state.settings}
+            onRefund={async (saleId) => {
+              const res = await execute({ action: "refund", saleId });
+              return res.ok;
+            }}
+          />
+        )}
+
+        {tab === "Laporan & insight" && (
+          <Reports
+            sales={state.sales}
+            expenses={state.expenses}
+            products={state.products}
+            businessDay={state.businessDay}
+            lowStockThreshold={state.settings.low_stock_threshold}
+            execute={execute}
+          />
+        )}
+
+        {tab === "Pengaturan" && <Settings state={state} execute={execute} />}
+
+        <ReceiptModal
+          sale={quickReceiptSale}
+          settings={state.settings}
+          onClose={() => setQuickReceiptId(null)}
+          onRefund={async (saleId) => {
+            const res = await execute({ action: "refund", saleId });
+            return res.ok;
+          }}
+        />
       </main>
     </div>
   );

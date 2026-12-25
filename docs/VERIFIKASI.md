@@ -1,10 +1,10 @@
 # Hasil pemeriksaan versi lokal
 
-- Build produksi Next.js berhasil; pemeriksaan TypeScript berhasil.
-- Tujuh pengujian domain dan integrasi database berhasil melalui `npm test`.
-- Browser: dashboard, penjualan dua produk dengan diskon, uang diterima/kembalian, pengurangan stok, detail struk, refund, tambah produk, stok masuk, pengeluaran, ekspor CSV, pengaturan jenis usaha, dan tampilan ponsel diperiksa.
-- Pengujian browser menggunakan database sementara; data awal pengguna tidak diisi transaksi uji.
-- Origin asing ditolak pada operasi POST.
+- Build produksi Next.js dan pemeriksaan TypeScript (`tsc --noEmit`) berhasil tanpa galat.
+- 12 pengujian domain, error handling, dan integrasi database SQLite (termasuk satuan, barcode unik, dan paket contoh per jenis usaha) berhasil melalui `npm test`.
+- Browser (desktop 1280×800 & mobile 390×844, tema Gelap & Terang): seluruh 7 tab diverifikasi (Dashboard dengan chart 7 hari & toggle tema, Kasir dengan scan SKU/barcode Enter/filter kategori/diskon/catatan/uang pas/struk langsung, Katalog dengan satuan/barcode/stok awal/muat produk contoh/atur stok langsung/hapus-arsip, Persediaan dengan opname & riwayat pergerakan stok, Riwayat dengan filter & refund, Laporan & insight dengan filter periode/produk terlaris/daftar & hapus pengeluaran/ekspor CSV, serta Pengaturan profil, pajak, struk & backup JSON).
+- Pengujian browser menggunakan database sementara terisolasi (`LABA_DATA_DIR`); data pengguna tidak tercemar data uji.
+- Origin asing ditolak pada operasi POST `/api`.
 
 ## Cara mulai belajar
 

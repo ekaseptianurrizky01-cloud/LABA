@@ -53,12 +53,20 @@ try {
         );
     }
     const profile = local
-      .prepare("SELECT name,type FROM settings WHERE id=1")
+      .prepare("SELECT * FROM settings WHERE id=1")
       .get();
     if (profile)
       await client.query(
-        "UPDATE laba.settings SET name=$1,type=$2 WHERE id=1",
-        [profile.name, profile.type],
+        "UPDATE laba.settings SET name=$1,type=$2,low_stock_threshold=$3,tax_percent=$4,address=$5,phone=$6,receipt_note=$7 WHERE id=1",
+        [
+          profile.name,
+          profile.type,
+          profile.low_stock_threshold ?? 5,
+          profile.tax_percent ?? 0,
+          profile.address ?? "",
+          profile.phone ?? "",
+          profile.receipt_note ?? "Terima kasih telah berbelanja!",
+        ],
       );
     await client.query("COMMIT");
     console.log(
