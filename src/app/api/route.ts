@@ -24,8 +24,11 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const origin = request.headers.get("origin");
-    const host =
-      request.headers.get("x-forwarded-host") || request.headers.get("host");
+    const rawHost =
+      request.headers.get("x-forwarded-host") ||
+      request.headers.get("host") ||
+      "";
+    const host = rawHost.split(",")[0].trim();
     if (origin) {
       let originHost = "";
       try {
