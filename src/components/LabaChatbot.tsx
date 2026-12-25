@@ -63,6 +63,7 @@ export default function LabaChatbot({
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [engineLabel, setEngineLabel] = useState<string>("Asisten LABA");
   const endRef = useRef<HTMLDivElement | null>(null);
 
   const starters =
@@ -90,6 +91,11 @@ export default function LabaChatbot({
       });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw Error(data.error || "Gagal menghubungi Asisten AI LABA");
+      if (data.modelUsed === "local-knowledge") {
+        setEngineLabel("Mode Lokal");
+      } else if (data.modelUsed) {
+        setEngineLabel("Gemini AI");
+      }
       setMessages((prev) => [
         ...prev,
         { role: "assistant", content: String(data.reply || "") },
@@ -126,8 +132,11 @@ export default function LabaChatbot({
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <strong>Tanya LABA AI</strong>
-                <span className="badge badge-pro" style={{ fontSize: 10, padding: "2px 7px" }}>
-                  AI Aktif
+                <span
+                  className={`badge ${engineLabel === "Mode Lokal" ? "badge-business" : "badge-pro"}`}
+                  style={{ fontSize: 10, padding: "2px 7px" }}
+                >
+                  {engineLabel}
                 </span>
               </div>
               <small style={{ marginTop: 2 }}>
@@ -164,9 +173,11 @@ export default function LabaChatbot({
             {messages.length === 0 ? (
               <div className="chat-empty">
                 <p className="muted" style={{ margin: "0 0 12px" }}>
-                  Tanyakan apa saja tentang <b>LABA POS</b> — mulai dari paket Basic/Pro,
-                  Saweria, Scan Nota AI, BMC
-                  {mode === "tenant" ? ", hingga omzet & stok usaha Anda." : "."}
+                  Tanyakan apa saja tentang <b>LABA POS</b> — mulai dari paket
+                  Basic/Pro, Saweria, Scan Nota AI, BMC
+                  {mode === "tenant"
+                    ? ", hingga omzet & stok usaha Anda."
+                    : "."}
                 </p>
                 <div className="chat-starters">
                   {starters.map((q) => (
@@ -194,13 +205,20 @@ export default function LabaChatbot({
 
             {busy && (
               <div className="chat-msg chat-msg-ai chat-typing">
-                <span className="spinner" style={{ width: 14, height: 14, borderWidth: 2 }} />
+                <span
+                  className="spinner"
+                  style={{ width: 14, height: 14, borderWidth: 2 }}
+                />
                 <span>Menyusun jawaban akurat…</span>
               </div>
             )}
 
             {error && (
-              <div className="auth-error" role="alert" style={{ margin: "4px 0" }}>
+              <div
+                className="auth-error"
+                role="alert"
+                style={{ margin: "4px 0" }}
+              >
                 {error}
               </div>
             )}

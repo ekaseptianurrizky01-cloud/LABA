@@ -12,7 +12,7 @@ export default function ReceiptScanner({
   ocrQuota,
   onCommitted,
 }: {
-  products: (Product & { unit?: string })[];
+  products: Product[];
   defaultCategory: string;
   ocrUsed: number;
   ocrQuota: number;
@@ -71,10 +71,38 @@ export default function ReceiptScanner({
       setModelUsed(data.modelUsed || "");
       if (typeof data.ocrUsed === "number") setUsedLocal(data.ocrUsed);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal memproses foto nota");
+      setError(
+        err instanceof Error ? err.message : "Gagal memproses foto nota",
+      );
     } finally {
       setScanning(false);
     }
+  }
+
+  function updateHeader(
+    patch: Partial<
+      Pick<
+        ReceiptDraft,
+        | "supplierName"
+        | "invoiceNumber"
+        | "invoiceDate"
+        | "discount"
+        | "tax"
+        | "notes"
+      >
+    >,
+  ) {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, ...patch };
+      return {
+        ...next,
+        total: Math.max(
+          0,
+          next.subtotal - Math.max(0, next.discount) + Math.max(0, next.tax),
+        ),
+      };
+    });
   }
 
   function updateItem(index: number, patch: Partial<ReceiptItemDraft>) {
@@ -84,7 +112,8 @@ export default function ReceiptScanner({
         if (idx !== index) return item;
         const next = { ...item, ...patch };
         if (patch.quantity !== undefined || patch.unitCost !== undefined) {
-          next.lineTotal = Math.max(0, next.quantity) * Math.max(0, next.unitCost);
+          next.lineTotal =
+            Math.max(0, next.quantity) * Math.max(0, next.unitCost);
         }
         return next;
       });
@@ -100,12 +129,15 @@ export default function ReceiptScanner({
     });
   }
 
-  function addManualRow() {
+  function addManualRow(preserveErrorClear = true) {
+    if (preserveErrorClear) setError("");
     setDraft((prev) => {
       const base: ReceiptDraft = prev ?? {
         supplierName: "Supplier Manual",
         invoiceNumber: "",
-        invoiceDate: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date()),
+        invoiceDate: new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Jakarta",
+        }).format(new Date()),
         subtotal: 0,
         discount: 0,
         tax: 0,
@@ -169,13 +201,16 @@ export default function ReceiptScanner({
       setDraft(null);
       setPreviewUrl("");
       setImageHash("");
+      setReceiptImagePath("");
       setDuplicate(null);
       setWarning("");
       await onCommitted(
         `Pembelian #${info.purchaseId} tersimpan! ${info.createdProducts} produk baru dibuat dan ${info.updatedProducts} stok produk diperbarui otomatis.`,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal menyimpan nota ke stok");
+      setError(
+        err instanceof Error ? err.message : "Gagal menyimpan nota ke stok",
+      );
     } finally {
       setSaving(false);
     }
@@ -186,7 +221,8 @@ export default function ReceiptScanner({
     (sum, i) => sum + Math.max(1, i.quantity) * Math.max(1, i.conversionFactor),
     0,
   );
-  const quotaPct = ocrQuota > 0 ? Math.min(100, (usedLocal / ocrQuota) * 100) : 0;
+  const quotaPct =
+    ocrQuota > 0 ? Math.min(100, (usedLocal / ocrQuota) * 100) : 0;
 
   return (
     <>
@@ -195,15 +231,22 @@ export default function ReceiptScanner({
           <div>
             <h2>Scan Foto Nota Otomatis (AI)</h2>
             <p className="muted" style={{ margin: 0 }}>
-              Foto atau unggah nota belanja supplier. AI membaca barang, jumlah, satuan,
-              dan harga beli, lalu siap Anda koreksi sebelum langsung masuk ke stok.
+              Foto atau unggah nota belanja supplier. AI membaca barang, jumlah,
+              satuan, dan harga beli, lalu siap Anda koreksi sebelum langsung
+              masuk ke stok.
             </p>
           </div>
-          <div style={{ minWidth: 200 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
+          <div style={{ minWidth: 210 }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                fontSize: 12,
+              }}
+            >
               <span className="muted">Kuota nota AI</span>
               <b className="tabular">
-                {usedLocal} / {ocrQuota || "∞"}
+                {usedLocal} / {ocrQuota > 0 ? ocrQuota : "0 (Belum ada kuota)"}
               </b>
             </div>
             <div className="quota-bar">
@@ -220,8 +263,34 @@ export default function ReceiptScanner({
 
         {error && (
           <div className="notification error" role="alert">
-            <span>{error}</span>
-            <button type="button" className="sm ghost" onClick={() => setError("")}>
+            <div style={{ flex: 1 }}>
+              <div>{error}</div>
+              {!draft && (
+                <div className="row-actions" style={{ marginTop: 8 }}>
+                  <button
+                    type="button"
+                    className="sm primary"
+                    onClick={() => addManualRow(true)}
+                  >
+                    {previewUrl
+                      ? "Ketik Manual Sambil Lihat Foto Ini →"
+                      : "+ Input Draft Manual"}
+                  </button>
+                  <button
+                    type="button"
+                    className="sm"
+                    onClick={() => runScan(undefined, true)}
+                  >
+                    <IconScan size={13} /> Coba dengan Nota Contoh
+                  </button>
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              className="sm ghost"
+              onClick={() => setError("")}
+            >
               ×
             </button>
           </div>
@@ -235,8 +304,9 @@ export default function ReceiptScanner({
           <div className="notification warn" role="alert">
             <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <IconAlert size={16} />
-              <b>Peringatan Nota Ganda:</b> Foto ini sudah pernah disimpan pada Pembelian #
-              {duplicate.id} ({duplicate.supplier_name} · {duplicate.invoice_date}).
+              <b>Peringatan Nota Ganda:</b> Foto ini sudah pernah disimpan pada
+              Pembelian #{duplicate.id} ({duplicate.supplier_name} ·{" "}
+              {duplicate.invoice_date}).
             </span>
           </div>
         )}
@@ -275,22 +345,27 @@ export default function ReceiptScanner({
                   <div className="spinner" />
                   <b>AI sedang membaca foto nota Anda…</b>
                   <span className="muted">
-                    Mengekstrak nama barang, jumlah, satuan, dan harga beli satuan.
+                    Mengekstrak nama barang, jumlah, satuan, dan harga beli
+                    satuan.
                   </span>
                 </>
               ) : (
                 <>
-                  <IconUpload size={26} style={{ color: "var(--accent)" }} />
+                  <IconUpload size={26} style={{ color: "var(--brand)" }} />
                   <b style={{ fontSize: 15 }}>
                     Klik untuk ambil foto nota atau tarik gambar ke sini
                   </b>
                   <span className="muted">
-                    Mendukung JPG, PNG, WebP (maks. 6 MB) · Pastikan tulisan nota terlihat jelas
+                    Mendukung JPG, PNG, WebP (maks. 6 MB) · Pastikan tulisan
+                    nota terlihat jelas
                   </span>
                 </>
               )}
             </div>
-            <div className="row-actions" style={{ marginTop: 14, justifyContent: "space-between" }}>
+            <div
+              className="row-actions"
+              style={{ marginTop: 14, justifyContent: "space-between" }}
+            >
               <div className="row-actions">
                 <button
                   type="button"
@@ -300,11 +375,19 @@ export default function ReceiptScanner({
                 >
                   <IconScan size={15} /> Coba dengan Nota Contoh
                 </button>
-                <button type="button" className="ghost" disabled={scanning} onClick={addManualRow}>
+                <button
+                  type="button"
+                  className="ghost"
+                  disabled={scanning}
+                  onClick={() => addManualRow(true)}
+                >
                   + Input Draft Nota Manual
                 </button>
               </div>
-              <small>API Key AI berjalan aman di server (tidak pernah tampil di browser).</small>
+              <small>
+                API Key AI berjalan aman di server (tidak pernah tampil di
+                browser).
+              </small>
             </div>
           </>
         ) : (
@@ -354,7 +437,9 @@ export default function ReceiptScanner({
                   Nama supplier
                   <input
                     value={draft.supplierName}
-                    onChange={(e) => setDraft({ ...draft, supplierName: e.target.value })}
+                    onChange={(e) =>
+                      updateHeader({ supplierName: e.target.value })
+                    }
                   />
                 </label>
                 <label>
@@ -362,7 +447,9 @@ export default function ReceiptScanner({
                   <input
                     value={draft.invoiceNumber}
                     placeholder="mis. 04223/TRX"
-                    onChange={(e) => setDraft({ ...draft, invoiceNumber: e.target.value })}
+                    onChange={(e) =>
+                      updateHeader({ invoiceNumber: e.target.value })
+                    }
                   />
                 </label>
                 <label>
@@ -370,7 +457,43 @@ export default function ReceiptScanner({
                   <input
                     type="date"
                     value={draft.invoiceDate}
-                    onChange={(e) => setDraft({ ...draft, invoiceDate: e.target.value })}
+                    onChange={(e) =>
+                      updateHeader({ invoiceDate: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Diskon nota (Rp)
+                  <input
+                    type="number"
+                    min={0}
+                    value={draft.discount}
+                    onChange={(e) =>
+                      updateHeader({
+                        discount: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  Pajak / Ongkir nota (Rp)
+                  <input
+                    type="number"
+                    min={0}
+                    value={draft.tax}
+                    onChange={(e) =>
+                      updateHeader({
+                        tax: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  Catatan nota (opsional)
+                  <input
+                    value={draft.notes}
+                    placeholder="mis. Bayar tempo 7 hari"
+                    onChange={(e) => updateHeader({ notes: e.target.value })}
                   />
                 </label>
               </div>
@@ -392,30 +515,52 @@ export default function ReceiptScanner({
                   </thead>
                   <tbody>
                     {draft.items.map((item, idx) => {
-                      const added = Math.max(1, item.quantity) * Math.max(1, item.conversionFactor);
+                      const factor = Math.max(1, item.conversionFactor);
+                      const added = Math.max(1, item.quantity) * factor;
+                      const hppPerStockUnit = Math.round(
+                        item.unitCost / factor,
+                      );
                       return (
-                        <tr key={idx} style={!item.include ? { opacity: 0.45 } : undefined}>
+                        <tr
+                          key={idx}
+                          style={!item.include ? { opacity: 0.45 } : undefined}
+                        >
                           <td>
                             <input
                               type="checkbox"
                               checked={item.include}
                               style={{ width: 16, height: 16 }}
-                              onChange={(e) => updateItem(idx, { include: e.target.checked })}
+                              onChange={(e) =>
+                                updateItem(idx, { include: e.target.checked })
+                              }
                             />
                           </td>
                           <td style={{ minWidth: 165 }}>
                             <input
                               value={item.name}
                               placeholder="Nama barang"
-                              onChange={(e) => updateItem(idx, { name: e.target.value })}
+                              onChange={(e) =>
+                                updateItem(idx, { name: e.target.value })
+                              }
                             />
                             {item.mode === "create" && (
-                              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4, marginTop: 4 }}>
+                              <div
+                                style={{
+                                  display: "grid",
+                                  gridTemplateColumns: "1fr 1fr",
+                                  gap: 4,
+                                  marginTop: 4,
+                                }}
+                              >
                                 <input
                                   value={item.suggestedSku}
                                   placeholder="SKU"
                                   title="SKU produk baru"
-                                  onChange={(e) => updateItem(idx, { suggestedSku: e.target.value })}
+                                  onChange={(e) =>
+                                    updateItem(idx, {
+                                      suggestedSku: e.target.value,
+                                    })
+                                  }
                                 />
                                 <input
                                   type="number"
@@ -425,7 +570,8 @@ export default function ReceiptScanner({
                                   title="Harga jual di kasir (Rp)"
                                   onChange={(e) =>
                                     updateItem(idx, {
-                                      suggestedSellPrice: Number(e.target.value) || 0,
+                                      suggestedSellPrice:
+                                        Number(e.target.value) || 0,
                                     })
                                   }
                                 />
@@ -439,7 +585,10 @@ export default function ReceiptScanner({
                               value={item.quantity}
                               onChange={(e) =>
                                 updateItem(idx, {
-                                  quantity: Math.max(1, Number(e.target.value) || 1),
+                                  quantity: Math.max(
+                                    1,
+                                    Number(e.target.value) || 1,
+                                  ),
                                 })
                               }
                             />
@@ -447,10 +596,12 @@ export default function ReceiptScanner({
                           <td style={{ width: 78 }}>
                             <input
                               value={item.unit}
-                              onChange={(e) => updateItem(idx, { unit: e.target.value })}
+                              onChange={(e) =>
+                                updateItem(idx, { unit: e.target.value })
+                              }
                             />
                           </td>
-                          <td style={{ width: 72 }}>
+                          <td style={{ width: 94 }}>
                             <input
                               type="number"
                               min={1}
@@ -458,40 +609,76 @@ export default function ReceiptScanner({
                               value={item.conversionFactor}
                               onChange={(e) =>
                                 updateItem(idx, {
-                                  conversionFactor: Math.max(1, Number(e.target.value) || 1),
+                                  conversionFactor: Math.max(
+                                    1,
+                                    Number(e.target.value) || 1,
+                                  ),
                                 })
                               }
                             />
+                            <div className="preset-chips">
+                              {[12, 20, 24].map((p) => (
+                                <button
+                                  key={p}
+                                  type="button"
+                                  className="preset-chip"
+                                  title={`Set konversi ×${p}`}
+                                  onClick={() =>
+                                    updateItem(idx, { conversionFactor: p })
+                                  }
+                                >
+                                  ×{p}
+                                </button>
+                              ))}
+                            </div>
                           </td>
                           <td>
-                            <span className="badge badge-pro tabular">+{added}</span>
+                            <span className="badge badge-pro tabular">
+                              +{added}
+                            </span>
                           </td>
-                          <td style={{ minWidth: 110 }}>
+                          <td style={{ minWidth: 118 }}>
                             <input
                               type="number"
                               min={0}
                               value={item.unitCost}
                               onChange={(e) =>
                                 updateItem(idx, {
-                                  unitCost: Math.max(0, Number(e.target.value) || 0),
+                                  unitCost: Math.max(
+                                    0,
+                                    Number(e.target.value) || 0,
+                                  ),
                                 })
                               }
                             />
-                            <small className="tabular">{money(item.lineTotal)}</small>
+                            <small className="tabular">
+                              Sub: {money(item.lineTotal)}
+                              {factor > 1
+                                ? ` · ${money(hppPerStockUnit)}/pcs`
+                                : ""}
+                            </small>
                           </td>
                           <td style={{ minWidth: 170 }}>
                             <select
-                              value={item.mode === "match" && item.matchedProductId ? String(item.matchedProductId) : "create"}
+                              value={
+                                item.mode === "match" && item.matchedProductId
+                                  ? String(item.matchedProductId)
+                                  : "create"
+                              }
                               onChange={(e) => {
                                 if (e.target.value === "create") {
-                                  updateItem(idx, { mode: "create", matchedProductId: null });
+                                  updateItem(idx, {
+                                    mode: "create",
+                                    matchedProductId: null,
+                                  });
                                 } else {
                                   const pid = Number(e.target.value);
                                   const p = products.find((x) => x.id === pid);
                                   updateItem(idx, {
                                     mode: "match",
                                     matchedProductId: pid,
-                                    suggestedSellPrice: p?.price ?? item.suggestedSellPrice,
+                                    suggestedSellPrice:
+                                      p?.price ?? item.suggestedSellPrice,
                                   });
                                 }
                               }}
@@ -506,13 +693,18 @@ export default function ReceiptScanner({
                                 ))}
                             </select>
                             {item.mode === "match" && (
-                              <label className="check" style={{ margin: "4px 0 0", fontSize: 11 }}>
+                              <label
+                                className="check"
+                                style={{ margin: "4px 0 0", fontSize: 11 }}
+                              >
                                 <input
                                   type="checkbox"
                                   checked={item.updateCost}
                                   style={{ width: 13, height: 13 }}
                                   onChange={(e) =>
-                                    updateItem(idx, { updateCost: e.target.checked })
+                                    updateItem(idx, {
+                                      updateCost: e.target.checked,
+                                    })
                                   }
                                 />
                                 Update modal
@@ -529,7 +721,9 @@ export default function ReceiptScanner({
                                   prev
                                     ? {
                                         ...prev,
-                                        items: prev.items.filter((_, i) => i !== idx),
+                                        items: prev.items.filter(
+                                          (_, i) => i !== idx,
+                                        ),
                                       }
                                     : prev,
                                 )
@@ -545,8 +739,15 @@ export default function ReceiptScanner({
                 </table>
               </div>
 
-              <div className="row-actions" style={{ justifyContent: "space-between", marginTop: 12 }}>
-                <button type="button" className="sm" onClick={addManualRow}>
+              <div
+                className="row-actions"
+                style={{ justifyContent: "space-between", marginTop: 12 }}
+              >
+                <button
+                  type="button"
+                  className="sm"
+                  onClick={() => addManualRow(false)}
+                >
                   + Tambah Baris
                 </button>
                 <div style={{ textAlign: "right" }}>
@@ -566,7 +767,9 @@ export default function ReceiptScanner({
                       checked={allowDuplicate}
                       onChange={(e) => setAllowDuplicate(e.target.checked)}
                     />
-                    <span>Saya yakin ini bukan nota ganda, tetap simpan pembelian</span>
+                    <span>
+                      Saya yakin ini bukan nota ganda, tetap simpan pembelian
+                    </span>
                   </label>
                 )}
                 <label className="check">
@@ -576,8 +779,9 @@ export default function ReceiptScanner({
                     onChange={(e) => setRecordExpense(e.target.checked)}
                   />
                   <span>
-                    Catat juga total nota ini sebagai pengeluaran kas hari ini (opsional;
-                    secara default stok dipisah dari biaya operasional)
+                    Catat juga total nota ini sebagai pengeluaran kas hari ini
+                    (opsional; secara default stok dipisah dari biaya
+                    operasional)
                   </span>
                 </label>
               </div>
@@ -587,7 +791,11 @@ export default function ReceiptScanner({
                   type="button"
                   id="btn-commit-receipt"
                   className="success"
-                  disabled={saving || includedItems.length === 0 || (Boolean(duplicate) && !allowDuplicate)}
+                  disabled={
+                    saving ||
+                    includedItems.length === 0 ||
+                    (Boolean(duplicate) && !allowDuplicate)
+                  }
                   onClick={commitPurchase}
                 >
                   <IconCheck size={16} />

@@ -71,6 +71,7 @@ export type PurchaseInvoice = {
   total: number;
   source: string;
   notes: string;
+  receipt_image_path?: string;
   created_by: string;
   created_at: string;
   items: PurchaseItem[];

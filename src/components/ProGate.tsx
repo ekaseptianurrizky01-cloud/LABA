@@ -25,8 +25,8 @@ export default function ProGate({
 }) {
   const price =
     requiredPlan === "business"
-      ? platform?.business_price ?? 199000
-      : platform?.pro_price ?? 79000;
+      ? (platform?.business_price ?? 199000)
+      : (platform?.pro_price ?? 79000);
   const saweriaHref = platform
     ? buildSaweriaUrl(
         requiredPlan === "business"
@@ -36,25 +36,52 @@ export default function ProGate({
       )
     : "";
 
+  const perks =
+    requiredPlan === "business"
+      ? [
+          "Semua fitur paket Pro + kuota 500 nota AI/bulan",
+          "Kelola hingga 3 outlet / cabang dalam satu akun",
+          "Hingga 10 akun pegawai / kasir terpisah",
+          "Reset password & kontrol aktif/nonaktif akun kasir",
+        ]
+      : [
+          "Scan foto nota supplier AI langsung ke stok",
+          "Deteksi nota ganda & konversi satuan (dus, lusin, kg)",
+          "Riwayat pembelian supplier & pengeluaran operasional",
+          "Laporan laba kotor, margin & ekspor CSV",
+        ];
+
   return (
     <section className="pro-gate">
       <div>
-        <span className={`badge ${requiredPlan === "business" ? "badge-business" : "badge-pro"}`}>
-          <IconLock size={12} /> Khusus paket {requiredPlan === "business" ? "Business" : "Pro"}
+        <span
+          className={`badge ${requiredPlan === "business" ? "badge-business" : "badge-pro"}`}
+        >
+          <IconLock size={12} /> Khusus paket{" "}
+          {requiredPlan === "business" ? "Business" : "Pro"}
         </span>
-        <h2 style={{ fontSize: 24, margin: "14px 0 10px", letterSpacing: "-0.02em" }}>
+        <h2
+          style={{
+            fontSize: 24,
+            margin: "14px 0 10px",
+            letterSpacing: "-0.02em",
+          }}
+        >
           {title}
         </h2>
         <p className="muted" style={{ fontSize: 14, margin: "0 0 18px" }}>
           {description}
         </p>
         <p style={{ margin: "0 0 20px", fontSize: 14 }}>
-          Aktifkan mulai <b className="tabular">{money(price)}/usaha/bulan</b> melalui
-          Saweria. Setelah dikonfirmasi Admin Commander, fitur langsung terbuka di akun{" "}
-          <b>{businessName}</b>.
+          Aktifkan mulai <b className="tabular">{money(price)}/usaha/bulan</b>{" "}
+          melalui Saweria. Setelah dikonfirmasi Admin Commander, fitur langsung
+          terbuka di akun <b>{businessName}</b>.
         </p>
         <div className="row-actions">
-          <button className="primary" onClick={() => onGoToBilling(requiredPlan)}>
+          <button
+            className="primary"
+            onClick={() => onGoToBilling(requiredPlan)}
+          >
             <IconCrown size={15} /> Upgrade ke{" "}
             {requiredPlan === "business" ? "Business" : "Pro"} →
           </button>
@@ -63,7 +90,12 @@ export default function ProGate({
               href={saweriaHref}
               target="_blank"
               rel="noopener noreferrer"
-              style={{ fontSize: 13, display: "inline-flex", alignItems: "center", gap: 6 }}
+              style={{
+                fontSize: 13,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+              }}
             >
               Lihat link Saweria <IconExternal size={14} />
             </a>
@@ -78,25 +110,17 @@ export default function ProGate({
             alt="Contoh foto nota grosir Indonesia yang dapat dibaca otomatis oleh fitur Pro LABA"
           />
           <div style={{ padding: 12, fontSize: 12, color: "var(--muted)" }}>
-            Contoh nota grosir: 5 item, satuan kg/pcs/btl, total Rp1.231.000 terbaca
-            otomatis menjadi draft stok siap simpan.
+            Contoh nota grosir: 5 item, satuan kg/pcs/btl, total Rp1.231.000
+            terbaca otomatis menjadi draft stok siap simpan.
           </div>
         </div>
       ) : (
-        <div
-          style={{
-            padding: 22,
-            borderRadius: "var(--radius-md)",
-            background: "#141414",
-            border: "1px solid var(--border)",
-          }}
-        >
+        <div className="plan-pay-box" style={{ padding: 22 }}>
           <span className="eyebrow">Termasuk dalam upgrade</span>
           <ul className="plan-list" style={{ marginBottom: 0 }}>
-            <li>Scan foto nota supplier AI langsung ke stok</li>
-            <li>Deteksi nota ganda &amp; konversi satuan (dus, lusin, kg)</li>
-            <li>Riwayat pembelian supplier &amp; pengeluaran operasional</li>
-            <li>Laporan laba kotor, margin &amp; ekspor CSV</li>
+            {perks.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
           </ul>
         </div>
       )}

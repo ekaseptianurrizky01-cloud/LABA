@@ -1,9 +1,9 @@
 import {
   buildLabaSystemPrompt,
+  buildOfflineAssistantReply,
   type KnowledgePlatformInfo,
   type TenantChatContext,
 } from "../domain/laba-knowledge.ts";
-import { appError } from "./api-error.ts";
 
 export type ChatMessage = {
   role: "user" | "assistant";
@@ -23,7 +23,9 @@ function checkRateLimit(key: string) {
   const now = Date.now();
   const hits = (map.get(key) || []).filter((t) => now - t < RATE_WINDOW_MS);
   if (hits.length >= RATE_MAX_REQUESTS) {
-    throw Error("Terlalu banyak pesan dalam 1 menit. Tunggu sebentar lalu coba lagi.");
+    throw Error(
+      "Terlalu banyak pesan dalam 1 menit. Tunggu sebentar lalu coba lagi.",
+    );
   }
   hits.push(now);
   if (map.size > 1000) map.clear();
@@ -31,7 +33,11 @@ function checkRateLimit(key: string) {
 }
 
 function getChatApiKey(): string {
-  return (process.env.GEMINI_CHAT_API_KEY || process.env.GEMINI_API_KEY || "").trim();
+  return (
+    process.env.GEMINI_CHAT_API_KEY ||
+    process.env.GEMINI_API_KEY ||
+    ""
+  ).trim();
 }
 
 export function isGeminiChatConfigured(): boolean {
@@ -40,7 +46,7 @@ export function isGeminiChatConfigured(): boolean {
 
 export function maskedGeminiChatKeyHint(): string {
   const key = getChatApiKey();
-  if (!key) return "Belum dipasang";
+  if (!key) return "Mode Lokal";
   if (key.length <= 10) return "Terpasang";
   return `${key.slice(0, 6)}…${key.slice(-4)}`;
 }
@@ -75,15 +81,20 @@ export async function askLabaChatbot(params: {
   tenant?: TenantChatContext | null;
 }): Promise<{ reply: string; modelUsed: string }> {
   checkRateLimit(params.rateKey);
+  const messages = sanitizeChatMessages(params.messages);
+  const lastQuestion = messages[messages.length - 1].content;
   const apiKey = getChatApiKey();
   if (!apiKey) {
-    throw appError(
-      "CONFIG_MISSING",
-      "API Key Chatbot AI (GEMINI_CHAT_API_KEY) belum dikonfigurasi di server.",
-    );
+    return {
+      reply: buildOfflineAssistantReply({
+        question: lastQuestion,
+        platform: params.platform,
+        tenant: params.tenant,
+      }),
+      modelUsed: "local-knowledge",
+    };
   }
 
-  const messages = sanitizeChatMessages(params.messages);
   const systemPrompt = buildLabaSystemPrompt({
     platform: params.platform,
     tenant: params.tenant,
@@ -102,13 +113,27 @@ export async function askLabaChatbot(params: {
       "gemini-2.5-flash-lite",
     ]),
   ];
-  const explicitBase = (process.env.GEMINI_BASE_URL || "").trim().replace(/\/+$/, "");
+  const explicitBase = (process.env.GEMINI_BASE_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
 
   const bases = explicitBase
-    ? [{ urlBase: explicitBase, isVertex: explicitBase.includes("aiplatform.googleapis.com") }]
+    ? [
+        {
+          urlBase: explicitBase,
+          isVertex: explicitBase.includes("aiplatform.googleapis.com"),
+        },
+      ]
     : [
-        { urlBase: "https://generativelanguage.googleapis.com/v1beta", isVertex: false },
-        { urlBase: "https://aiplatform.googleapis.com/v1beta1/publishers/google", isVertex: true },
+        {
+          urlBase: "https://generativelanguage.googleapis.com/v1beta",
+          isVertex: false,
+        },
+        {
+          urlBase:
+            "https://aiplatform.googleapis.com/v1beta1/publishers/google",
+          isVertex: true,
+        },
       ];
 
   const payload = JSON.stringify({
@@ -132,7 +157,9 @@ export async function askLabaChatbot(params: {
       const endpoint = base.isVertex
         ? `${base.urlBase}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`
         : `${base.urlBase}/models/${encodeURIComponent(model)}:generateContent`;
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
       if (!base.isVertex) headers["x-goog-api-key"] = apiKey;
 
       const controller = new AbortController();
@@ -171,5 +198,13 @@ export async function askLabaChatbot(params: {
       }
     }
   }
-  throw Error(`Asisten AI LABA sedang tidak dapat dihubungi (${lastError})`);
+  console.warn("LABA Chat API fallback lokal:", lastError);
+  return {
+    reply: buildOfflineAssistantReply({
+      question: lastQuestion,
+      platform: params.platform,
+      tenant: params.tenant,
+    }),
+    modelUsed: "local-knowledge",
+  };
 }

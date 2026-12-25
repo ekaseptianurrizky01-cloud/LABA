@@ -88,16 +88,39 @@ async function callGeminiVision(params: {
   mimeType: string;
   base64Data: string;
 }): Promise<{ json: Record<string, unknown>; modelUsed: string }> {
-  const preferredModel = (process.env.GEMINI_MODEL || "gemini-2.5-flash").trim();
-  const models = [...new Set([preferredModel, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"])];
-  const explicitBase = (process.env.GEMINI_BASE_URL || "").trim().replace(/\/+$/, "");
+  const preferredModel = (
+    process.env.GEMINI_MODEL || "gemini-2.5-flash"
+  ).trim();
+  const models = [
+    ...new Set([
+      preferredModel,
+      "gemini-2.5-flash",
+      "gemini-2.0-flash",
+      "gemini-2.5-flash-lite",
+    ]),
+  ];
+  const explicitBase = (process.env.GEMINI_BASE_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
 
   // Per Google AI Studio AQ.-key routing fix: always use native Gemini REST endpoint with x-goog-api-key header (never Bearer).
   const bases = explicitBase
-    ? [{ urlBase: explicitBase, isVertex: explicitBase.includes("aiplatform.googleapis.com") }]
+    ? [
+        {
+          urlBase: explicitBase,
+          isVertex: explicitBase.includes("aiplatform.googleapis.com"),
+        },
+      ]
     : [
-        { urlBase: "https://generativelanguage.googleapis.com/v1beta", isVertex: false },
-        { urlBase: "https://aiplatform.googleapis.com/v1beta1/publishers/google", isVertex: true },
+        {
+          urlBase: "https://generativelanguage.googleapis.com/v1beta",
+          isVertex: false,
+        },
+        {
+          urlBase:
+            "https://aiplatform.googleapis.com/v1beta1/publishers/google",
+          isVertex: true,
+        },
       ];
 
   const body = JSON.stringify({
@@ -127,7 +150,9 @@ async function callGeminiVision(params: {
       const endpoint = base.isVertex
         ? `${base.urlBase}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(params.apiKey)}`
         : `${base.urlBase}/models/${encodeURIComponent(model)}:generateContent`;
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
       if (!base.isVertex) headers["x-goog-api-key"] = params.apiKey;
 
       const controller = new AbortController();
@@ -152,7 +177,9 @@ async function callGeminiVision(params: {
           candidates?: { content?: { parts?: { text?: string }[] } }[];
         };
         const outText =
-          data.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("\n") || "";
+          data.candidates?.[0]?.content?.parts
+            ?.map((p) => p.text || "")
+            .join("\n") || "";
         if (!outText.trim()) {
           lastError = "AI tidak mengembalikan teks hasil pembacaan nota";
           continue;
@@ -177,24 +204,78 @@ export function getSampleReceiptLocalFallback(): Record<string, unknown> {
     discount: 0,
     tax: 0,
     total: 1231000,
-    notes: "Hasil pembacaan cadangan dari nota contoh bawaan LABA karena server tidak terhubung ke API AI saat ini.",
+    notes:
+      "Hasil pembacaan cadangan dari nota contoh bawaan LABA karena server tidak terhubung ke API AI saat ini.",
     items: [
-      { name: "Kopi Arabika Gayo", quantity: 5, unit: "kg", conversionFactor: 1, unitCost: 120000, lineTotal: 600000, confidence: "high" },
-      { name: "Susu UHT Full Cream", quantity: 12, unit: "pcs", conversionFactor: 1, unitCost: 18000, lineTotal: 216000, confidence: "high" },
-      { name: "Sirup Gula Aren", quantity: 6, unit: "btl", conversionFactor: 1, unitCost: 35000, lineTotal: 210000, confidence: "high" },
-      { name: "Cup Kertas 12oz", quantity: 100, unit: "pcs", conversionFactor: 1, unitCost: 850, lineTotal: 85000, confidence: "high" },
-      { name: "Buku Catatan A5", quantity: 10, unit: "pcs", conversionFactor: 1, unitCost: 12000, lineTotal: 120000, confidence: "high" },
+      {
+        name: "Kopi Arabika Gayo",
+        quantity: 5,
+        unit: "kg",
+        conversionFactor: 1,
+        unitCost: 120000,
+        lineTotal: 600000,
+        confidence: "high",
+      },
+      {
+        name: "Susu UHT Full Cream",
+        quantity: 12,
+        unit: "pcs",
+        conversionFactor: 1,
+        unitCost: 18000,
+        lineTotal: 216000,
+        confidence: "high",
+      },
+      {
+        name: "Sirup Gula Aren",
+        quantity: 6,
+        unit: "btl",
+        conversionFactor: 1,
+        unitCost: 35000,
+        lineTotal: 210000,
+        confidence: "high",
+      },
+      {
+        name: "Cup Kertas 12oz",
+        quantity: 100,
+        unit: "pcs",
+        conversionFactor: 1,
+        unitCost: 850,
+        lineTotal: 85000,
+        confidence: "high",
+      },
+      {
+        name: "Buku Catatan A5",
+        quantity: 10,
+        unit: "pcs",
+        conversionFactor: 1,
+        unitCost: 12000,
+        lineTotal: 120000,
+        confidence: "high",
+      },
     ],
   };
 }
 
-function saveReceiptImageLocal(businessId: number, buffer: Buffer, mimeType: string): string {
+function saveReceiptImageLocal(
+  businessId: number,
+  buffer: Buffer,
+  mimeType: string,
+): string {
   if (process.env.VERCEL || process.env.DATABASE_URL) {
     // On serverless Postgres deployments, avoid relying on ephemeral local disk paths.
     return "";
   }
-  const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
-  const folder = path.join(process.env.LABA_DATA_DIR || path.join(process.cwd(), "data"), "receipts", String(businessId));
+  const ext =
+    mimeType === "image/png"
+      ? "png"
+      : mimeType === "image/webp"
+        ? "webp"
+        : "jpg";
+  const folder = path.join(
+    process.env.LABA_DATA_DIR || path.join(process.cwd(), "data"),
+    "receipts",
+    String(businessId),
+  );
   mkdirSync(folder, { recursive: true });
   const fileName = `${randomUUID()}.${ext}`;
   writeFileSync(path.join(folder, fileName), buffer);
@@ -212,25 +293,44 @@ export async function scanReceiptImage(params: {
   if (!allowedMimes.includes(params.mimeType)) {
     throw Error("Format foto harus JPG, PNG, atau WebP");
   }
-  if (params.buffer.byteLength === 0 || params.buffer.byteLength > 6 * 1024 * 1024) {
+  if (
+    params.buffer.byteLength === 0 ||
+    params.buffer.byteLength > 6 * 1024 * 1024
+  ) {
     throw Error("Ukuran foto maksimal 6 MB");
   }
 
   const imageHash = createHash("sha256").update(params.buffer).digest("hex");
 
   const context = await readDatabase(async (db) => {
-    const biz = await db.get("SELECT * FROM businesses WHERE id=?", [params.businessId]);
+    const biz = await db.get("SELECT * FROM businesses WHERE id=?", [
+      params.businessId,
+    ]);
     if (!biz) throw appError("NOT_FOUND", "Ruang usaha tidak ditemukan");
     const plan = getEffectivePlan(biz.plan, biz.plan_expires_at);
     if (!params.isAdminOverride && !hasFeature(plan, "receipt_ocr")) {
-      throw appError("PLAN_REQUIRED", "Fitur Scan Nota AI hanya tersedia di paket Pro dan Business. Silakan berlangganan via Saweria.");
+      throw appError(
+        "PLAN_REQUIRED",
+        "Fitur Scan Nota AI hanya tersedia di paket Pro dan Business. Silakan berlangganan via Saweria.",
+      );
     }
     const ocrQuota = Number(biz.ocr_quota ?? 0);
     const ocrUsed = Number(biz.ocr_used ?? 0);
-    if (!params.isAdminOverride && !params.isSampleDemo && ocrQuota > 0 && ocrUsed >= ocrQuota) {
-      throw appError("PLAN_REQUIRED", `Kuota scan nota AI bulan ini sudah habis (${ocrUsed}/${ocrQuota}). Hubungi Admin Commander atau upgrade paket.`);
+    if (
+      !params.isAdminOverride &&
+      !params.isSampleDemo &&
+      ocrQuota > 0 &&
+      ocrUsed >= ocrQuota
+    ) {
+      throw appError(
+        "PLAN_REQUIRED",
+        `Kuota scan nota AI bulan ini sudah habis (${ocrUsed}/${ocrQuota}). Hubungi Admin Commander atau upgrade paket.`,
+      );
     }
-    const products = (await db.all("SELECT * FROM products WHERE business_id=? ORDER BY id", [params.businessId])) as unknown as Product[];
+    const products = (await db.all(
+      "SELECT * FROM products WHERE business_id=? ORDER BY id",
+      [params.businessId],
+    )) as unknown as Product[];
     const dup = await db.get(
       "SELECT id, supplier_name, invoice_date FROM purchase_invoices WHERE business_id=? AND image_hash=?",
       [params.businessId, imageHash],
@@ -241,7 +341,11 @@ export async function scanReceiptImage(params: {
       ocrQuota,
       ocrUsed,
       duplicate: dup
-        ? { id: Number(dup.id), supplier_name: String(dup.supplier_name), invoice_date: String(dup.invoice_date) }
+        ? {
+            id: Number(dup.id),
+            supplier_name: String(dup.supplier_name),
+            invoice_date: String(dup.invoice_date),
+          }
         : null,
     };
   });
@@ -256,9 +360,13 @@ export async function scanReceiptImage(params: {
     if (params.isSampleDemo) {
       parsedJson = getSampleReceiptLocalFallback();
       source = "sample-local";
-      warning = "GEMINI_API_KEY belum dipasang di server. Menampilkan ekstraksi contoh lokal agar Anda dapat mencoba alur review dan tambah stok.";
+      warning =
+        "GEMINI_API_KEY belum dipasang di server. Menampilkan ekstraksi contoh lokal agar Anda dapat mencoba alur review dan tambah stok.";
     } else {
-      throw appError("CONFIG_MISSING", "API Key AI (GEMINI_API_KEY) belum dikonfigurasi di server. Gunakan input manual atau hubungi Admin.");
+      throw appError(
+        "CONFIG_MISSING",
+        "API Key AI (GEMINI_API_KEY) belum dikonfigurasi di server. Gunakan input manual atau hubungi Admin.",
+      );
     }
   } else {
     try {
@@ -275,23 +383,36 @@ export async function scanReceiptImage(params: {
         source = "sample-local";
         warning = `API AI tidak dapat dijangkau (${err instanceof Error ? err.message : "offline"}). Menampilkan hasil baca nota contoh lokal untuk simulasi alur.`;
       } else {
-        throw Error(`Pembacaan foto nota AI gagal: ${err instanceof Error ? err.message : "Coba ulangi atau gunakan foto yang lebih terang"}`);
+        throw Error(
+          `Pembacaan foto nota AI gagal: ${err instanceof Error ? err.message : "Coba ulangi atau gunakan foto yang lebih terang"}`,
+        );
       }
     }
   }
 
-  const receiptImagePath = saveReceiptImageLocal(params.businessId, params.buffer, params.mimeType);
+  const receiptImagePath =
+    saveReceiptImageLocal(params.businessId, params.buffer, params.mimeType) ||
+    (params.isSampleDemo ? "/images/sample-receipt.jpg" : "");
 
   let newOcrUsed = context.ocrUsed;
   if (source === "gemini") {
     newOcrUsed = await writeDatabase(async (db) => {
-      await db.run("UPDATE businesses SET ocr_used=ocr_used+1 WHERE id=?", [params.businessId]);
-      const row = await db.get("SELECT ocr_used FROM businesses WHERE id=?", [params.businessId]);
+      await db.run("UPDATE businesses SET ocr_used=ocr_used+1 WHERE id=?", [
+        params.businessId,
+      ]);
+      const row = await db.get("SELECT ocr_used FROM businesses WHERE id=?", [
+        params.businessId,
+      ]);
       return Number(row?.ocr_used ?? context.ocrUsed + 1);
     });
   }
 
-  const draft = normalizeReceiptDraft(parsedJson, context.products, context.businessType, source);
+  const draft = normalizeReceiptDraft(
+    parsedJson,
+    context.products,
+    context.businessType,
+    source,
+  );
   return {
     draft,
     imageHash,
@@ -305,6 +426,44 @@ export async function scanReceiptImage(params: {
 }
 
 export function loadSampleReceiptBuffer(): Buffer {
-  const filePath = path.join(process.cwd(), "public", "images", "sample-receipt.jpg");
+  const filePath = path.join(
+    process.cwd(),
+    "public",
+    "images",
+    "sample-receipt.jpg",
+  );
   return readFileSync(filePath);
+}
+
+export function loadSavedReceiptFile(params: {
+  fileParam: string;
+  businessId: number | null;
+  isAdmin: boolean;
+}): { buffer: Buffer; mimeType: string } | null {
+  const match = params.fileParam
+    .trim()
+    .match(/^(\d+)\/([a-f0-9-]+)\.(jpg|png|webp)$/);
+  if (!match) return null;
+  const ownerBizId = Number(match[1]);
+  if (!params.isAdmin && ownerBizId !== params.businessId) {
+    throw appError("FORBIDDEN", "Bukti nota ini milik usaha lain");
+  }
+  const baseDir = path.resolve(
+    process.env.LABA_DATA_DIR || path.join(process.cwd(), "data"),
+    "receipts",
+  );
+  const resolved = path.resolve(baseDir, params.fileParam.trim());
+  if (!resolved.startsWith(baseDir + path.sep)) return null;
+  try {
+    const buffer = readFileSync(resolved);
+    const mimeType =
+      match[3] === "png"
+        ? "image/png"
+        : match[3] === "webp"
+          ? "image/webp"
+          : "image/jpeg";
+    return { buffer, mimeType };
+  } catch {
+    return null;
+  }
 }

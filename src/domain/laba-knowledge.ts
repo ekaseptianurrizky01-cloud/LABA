@@ -69,12 +69,16 @@ DATA AKTUAL USAHA PENGGUNA YANG SEDANG LOGIN (RAHASIA — HANYA MILIK PENGGUNA I
 - Hasil setelah biaya tercatat hari ini: ${money(tenant.todayProfit - tenant.todayExpenses)}
 - Stok menipis (<= 5 unit): ${
         tenant.lowStockNames.length
-          ? tenant.lowStockNames.map((p) => `${p.name} (${p.stock} ${p.unit})`).join(", ")
+          ? tenant.lowStockNames
+              .map((p) => `${p.name} (${p.stock} ${p.unit})`)
+              .join(", ")
           : "Tidak ada"
       }
 - Produk terlaris sepanjang riwayat lunas: ${
         tenant.topProducts.length
-          ? tenant.topProducts.map((p) => `${p.name} (${p.qty}x, ${money(p.revenue)})`).join(", ")
+          ? tenant.topProducts
+              .map((p) => `${p.name} (${p.qty}x, ${money(p.revenue)})`)
+              .join(", ")
           : "Belum ada data penjualan"
       }
 - Tiket bantuan belum selesai: ${tenant.openTicketsCount}
@@ -182,4 +186,194 @@ TEKNOLOGI YANG DIGUNAKAN (jika ditanya teknis):
 - Keamanan: Password di-hash dengan scrypt + salt acak, sesi opaque SHA-256 pada cookie HttpOnly/SameSite=Lax, isolasi tenant berdasarkan session di server, verifikasi origin pada mutasi, serta API key AI disimpan hanya di sisi server (env).
 
 ${tenantBlock}`;
+}
+
+export function buildOfflineAssistantReply(params: {
+  question: string;
+  platform: KnowledgePlatformInfo;
+  tenant?: TenantChatContext | null;
+}): string {
+  const q = params.question.toLowerCase();
+  const proPrice = money(params.platform.pro_price);
+  const bizPrice = money(params.platform.business_price);
+  const proQuota = params.platform.pro_ocr_quota;
+  const bizQuota = params.platform.business_ocr_quota;
+  const t = params.tenant;
+
+  const lines: string[] = [];
+
+  if (
+    t &&
+    (q.includes("omzet") ||
+      q.includes("laba") ||
+      q.includes("profit") ||
+      q.includes("hari ini") ||
+      q.includes("penjualan") ||
+      q.includes("laris"))
+  ) {
+    lines.push(
+      `Ringkasan performa **${t.businessName}** (${t.businessType}) hari ini:`,
+    );
+    lines.push(
+      `- Transaksi lunas hari ini: **${t.todaySalesCount}** transaksi`,
+    );
+    lines.push(`- Omzet hari ini: **${money(t.todayRevenue)}**`);
+    lines.push(
+      `- Laba kotor hari ini: **${money(t.todayProfit)}** (margin **${t.marginPercent.toFixed(1)}%**)`,
+    );
+    lines.push(
+      `- Pengeluaran tercatat hari ini: **${money(t.todayExpenses)}**`,
+    );
+    if (t.topProducts.length > 0) {
+      lines.push(
+        `- Produk terlaris: ${t.topProducts
+          .slice(0, 3)
+          .map((p) => `**${p.name}** (${p.qty}× · ${money(p.revenue)})`)
+          .join(", ")}`,
+      );
+    } else {
+      lines.push(
+        `- Belum ada transaksi lunas hari ini. Buka menu \`Kasir\` untuk mulai mencatat penjualan.`,
+      );
+    }
+  } else if (
+    t &&
+    (q.includes("stok") ||
+      q.includes("restock") ||
+      q.includes("habis") ||
+      q.includes("kurang") ||
+      q.includes("katalog"))
+  ) {
+    lines.push(
+      `Status stok **${t.businessName}** (total **${t.productCount}** item di katalog):`,
+    );
+    if (t.lowStockNames.length > 0) {
+      lines.push(
+        `- Item menipis (≤ 5 unit): ${t.lowStockNames.map((p) => `**${p.name}** (${p.stock} ${p.unit})`).join(", ")}.`,
+      );
+      lines.push(
+        `- Rekomendasi: ${t.plan === "basic" ? "Catat penambahan di menu Persediaan atau upgrade Pro untuk Scan Nota AI." : "Buka menu **Scan Nota AI** saat kulakan supplier agar stok bertambah otomatis."}`,
+      );
+    } else {
+      lines.push(
+        `- Semua produk lacak stok saat ini aman berada di atas 5 unit.`,
+      );
+    }
+  } else if (
+    q.includes("saweria") ||
+    q.includes("bayar") ||
+    q.includes("upgrade") ||
+    q.includes("langganan") ||
+    q.includes("aktivasi")
+  ) {
+    lines.push(
+      `Cara upgrade ke paket **Pro** atau **Business** via **Saweria**:`,
+    );
+    lines.push(
+      `- Link Saweria Pro: \`${params.platform.saweria_pro_url}\` (**${proPrice}**/bulan · kuota **${proQuota} nota AI**)`,
+    );
+    lines.push(
+      `- Link Saweria Business: \`${params.platform.saweria_business_url}\` (**${bizPrice}**/bulan · kuota **${bizQuota} nota AI**, 3 outlet, 10 staf)`,
+    );
+    lines.push(
+      `- Langkah: buka menu \`Langganan\`, klik link Saweria sesuai nominal, cantumkan **username akun LABA** di pesan dukungan, lalu kirim form konfirmasi agar diverifikasi **Admin Commander** (atau aktif otomatis jika \`/api/saweria/webhook\` HTTPS sudah terpasang).`,
+    );
+    if (t?.pendingUpgradePlan) {
+      lines.push(
+        `- Status akun Anda saat ini: masih ada pengajuan upgrade ke **${t.pendingUpgradePlan.toUpperCase()}** yang sedang menunggu verifikasi.`,
+      );
+    }
+  } else if (
+    q.includes("nota") ||
+    q.includes("scan") ||
+    q.includes("ocr") ||
+    q.includes("foto") ||
+    q.includes("lusin") ||
+    q.includes("konversi") ||
+    q.includes("ganda")
+  ) {
+    lines.push(`Cara memakai fitur **Pro — Scan Foto Nota AI**:`);
+    lines.push(
+      `- Masuk menu \`Scan Nota AI\`, unggah foto nota supplier (JPG/PNG/WebP maks. 6 MB), atau klik **Coba dengan Nota Contoh** / **Input Draft Nota Manual**.`,
+    );
+    lines.push(
+      `- Periksa hasil di **tabel koreksi**: ubah kolom **× Isi** untuk konversi satuan (mis. \`1 lusin = 12 pcs\`, \`1 dus = 24 pcs\`), cocokkan ke produk lama atau buat produk baru.`,
+    );
+    lines.push(
+      `- Sistem otomatis memeriksa **nota ganda** (hash foto, nomor nota, supplier, tanggal, nominal) sebelum menambah stok secara atomik.`,
+    );
+    if (t) {
+      lines.push(
+        `- Kuota nota AI akun **${t.businessName}**: **${t.ocrUsed} / ${t.ocrQuota}** (paket **${t.plan.toUpperCase()}**).`,
+      );
+    }
+  } else if (
+    q.includes("paket") ||
+    q.includes("harga") ||
+    q.includes("basic") ||
+    q.includes("pro") ||
+    q.includes("business") ||
+    q.includes("beda")
+  ) {
+    lines.push(`Perbandingan paket resmi **LABA POS**:`);
+    lines.push(
+      `- **Basic (Gratis Rp0)**: 1 outlet, 1 akun, Kasir (Tunai/Transfer/QRIS manual), Katalog SKU, Persediaan & opname stok, Riwayat + cetak struk 80mm + refund, Bantuan & Pengaturan.`,
+    );
+    lines.push(
+      `- **Pro (${proPrice}/bln)**: Semua fitur Basic + **${proQuota} Scan Nota AI/bln**, deteksi nota ganda, **Pembelian Nota**, **Laporan & insight laba kotor/CSV**, serta **Pengeluaran** operasional.`,
+    );
+    lines.push(
+      `- **Business (${bizPrice}/bln)**: Semua fitur Pro + **${bizQuota} Scan Nota AI/bln**, hingga **3 outlet cabang**, dan **10 akun pegawai/kasir**.`,
+    );
+  } else if (
+    q.includes("bmc") ||
+    q.includes("canvas") ||
+    q.includes("model bisnis")
+  ) {
+    lines.push(
+      `Ringkasan **Business Model Canvas (BMC) LABA Versi 3.0** (2 Des 2026):`,
+    );
+    lines.push(
+      `- **Segmen UMKM**: Usaha retail, kuliner, dan jasa (1–3 outlet, 1–10 pegawai) via ponsel maupun laptop.`,
+    );
+    lines.push(
+      `- **Proposisi Nilai**: Foto nota supplier mengurangi input manual, mengekstrak item/satuan/harga beli, lalu menghubungkan stok, biaya, transaksi kasir, dan laba kotor.`,
+    );
+    lines.push(
+      `- **Revenue Streams**: Paket Basic gratis, Pro (${proPrice}/bln), dan Business (${bizPrice}/bln).`,
+    );
+  } else if (t) {
+    lines.push(
+      `Halo dari Asisten LABA untuk **${t.businessName}** (Paket **${t.plan.toUpperCase()}**):`,
+    );
+    lines.push(
+      `- Omzet hari ini: **${money(t.todayRevenue)}** (${t.todaySalesCount} transaksi), Laba kotor: **${money(t.todayProfit)}**.`,
+    );
+    lines.push(
+      `- Katalog: **${t.productCount} item**, stok menipis: **${t.lowStockNames.length} item**.`,
+    );
+    lines.push(`- Kuota Scan Nota AI: **${t.ocrUsed} / ${t.ocrQuota}**.`);
+    lines.push(
+      `Anda bisa bertanya tentang *omzet & laba*, *stok menipis*, *cara scan nota AI*, *konversi satuan*, atau *upgrade Saweria*.`,
+    );
+  } else {
+    lines.push(`Halo! Saya asisten informasi resmi **LABA POS**.`);
+    lines.push(
+      `- **Basic (Gratis)**: Kasir harian, katalog produk/jasa, stok manual, struk 80mm & refund.`,
+    );
+    lines.push(
+      `- **Pro (${proPrice}/bln)**: Tambah **Scan Nota AI (${proQuota}/bln)**, deteksi nota ganda, Pembelian Nota, Laporan Laba Kotor & Pengeluaran.`,
+    );
+    lines.push(
+      `- **Business (${bizPrice}/bln)**: Hingga **3 outlet**, **10 akun kasir**, dan **${bizQuota} nota/bln**.`,
+    );
+    lines.push(
+      `Silakan klik salah satu pertanyaan cepat atau tanyakan soal fitur, BMC, maupun upgrade Saweria.`,
+    );
+  }
+
+  lines.push(
+    `\n_Catatan: Dijawab oleh **Mode Pengetahuan Lokal** LABA (API Gemini AI belum diaktifkan di server)._`,
+  );
+  return lines.join("\n");
 }

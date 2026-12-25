@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { PLAN_DEFINITIONS } from "../domain/plans";
 import { shortDate, type State } from "../types";
 
@@ -8,9 +9,13 @@ export default function OutletsStaff({
   execute,
 }: {
   state: State;
-  execute: (body: Record<string, unknown>) => Promise<boolean>;
+  execute: (
+    body: Record<string, unknown>,
+    customMsg?: string,
+  ) => Promise<boolean>;
 }) {
   const def = PLAN_DEFINITIONS[state.settings.plan];
+  const [resetId, setResetId] = useState<number | null>(null);
 
   return (
     <div className="grid-2">
@@ -55,7 +60,11 @@ export default function OutletsStaff({
                 <b>{o.name}</b>
                 <small>{o.address || "Outlet aktif"}</small>
               </div>
-              {o.is_default ? <span className="badge badge-pro">Utama</span> : null}
+              {o.is_default ? (
+                <span className="badge badge-pro">Utama</span>
+              ) : (
+                <span className="badge">Cabang</span>
+              )}
             </div>
           ))}
         </div>
@@ -104,24 +113,90 @@ export default function OutletsStaff({
 
         <div style={{ marginTop: 18 }}>
           {state.staff.map((m) => (
-            <div className="cart-line" key={m.id}>
-              <div>
-                <b>{m.display_name}</b>
-                <small className="mono">
-                  {m.username} · {m.role === "owner" ? "Pemilik" : "Kasir"} · Masuk:{" "}
-                  {shortDate(m.last_login_at)}
-                </small>
+            <div
+              key={m.id}
+              style={{
+                borderBottom: "1px solid var(--border)",
+                padding: "11px 0",
+              }}
+            >
+              <div
+                className="cart-line"
+                style={{ borderBottom: 0, padding: 0 }}
+              >
+                <div>
+                  <div
+                    style={{ display: "flex", alignItems: "center", gap: 6 }}
+                  >
+                    <b>{m.display_name}</b>
+                    {m.role !== "owner" && (
+                      <span
+                        className={`badge ${m.is_active ? "badge-pro" : "badge-danger"}`}
+                      >
+                        {m.is_active ? "Aktif" : "Nonaktif"}
+                      </span>
+                    )}
+                  </div>
+                  <small className="mono">
+                    {m.username} · {m.role === "owner" ? "Pemilik" : "Kasir"} ·
+                    Masuk: {shortDate(m.last_login_at)}
+                  </small>
+                </div>
+                {m.role === "owner" ? (
+                  <span className="badge badge-pro">Pemilik</span>
+                ) : (
+                  <div className="row-actions">
+                    <button
+                      type="button"
+                      className="sm ghost"
+                      onClick={() => setResetId(resetId === m.id ? null : m.id)}
+                    >
+                      Reset PW
+                    </button>
+                    <button
+                      type="button"
+                      className="sm"
+                      onClick={() =>
+                        execute({ action: "staff_toggle", userId: m.id })
+                      }
+                    >
+                      {m.is_active ? "Nonaktifkan" : "Aktifkan"}
+                    </button>
+                  </div>
+                )}
               </div>
-              {m.role === "owner" ? (
-                <span className="badge badge-pro">Pemilik</span>
-              ) : (
-                <button
-                  type="button"
-                  className="sm"
-                  onClick={() => execute({ action: "staff_toggle", userId: m.id })}
+              {resetId === m.id && (
+                <form
+                  className="row-actions"
+                  style={{ marginTop: 8 }}
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const form = e.currentTarget;
+                    const f = new FormData(form);
+                    const ok = await execute(
+                      {
+                        action: "staff_reset_password",
+                        userId: m.id,
+                        newPassword: f.get("newPassword"),
+                      },
+                      `Password kasir ${m.username} berhasil direset!`,
+                    );
+                    if (ok) {
+                      form.reset();
+                      setResetId(null);
+                    }
+                  }}
                 >
-                  {m.is_active ? "Nonaktifkan" : "Aktifkan"}
-                </button>
+                  <input
+                    name="newPassword"
+                    type="text"
+                    minLength={6}
+                    required
+                    placeholder="Password baru kasir (min. 6 karakter)"
+                    style={{ flex: 1, minWidth: 160 }}
+                  />
+                  <button className="sm primary">Simpan PW</button>
+                </form>
               )}
             </div>
           ))}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { buildBusinessInsights } from "../domain/insights";
 import type { BusinessType } from "../domain/plans";
 import { money, type State } from "../types";
@@ -7,7 +8,14 @@ import { IconTrash } from "./Icons";
 
 function csvCell(value: unknown): string {
   const s = String(value ?? "");
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
+  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+function dayOffset(baseDay: string, deltaDays: number): string {
+  const dt = new Date(`${baseDay}T00:00:00Z`);
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  return dt.toISOString().slice(0, 10);
 }
 
 export default function Reports({
@@ -21,6 +29,9 @@ export default function Reports({
   onOpenScanner: () => void;
   showExpensesOnly?: boolean;
 }) {
+  const [period, setPeriod] = useState<"today" | "7d" | "30d" | "all">("today");
+  const [confirmExpenseId, setConfirmExpenseId] = useState<number | null>(null);
+
   const report = buildBusinessInsights({
     businessType: (state.settings.type as BusinessType) || "Retail",
     products: state.products,
@@ -29,29 +40,75 @@ export default function Reports({
     businessDay: state.businessDay,
   });
 
+  const minDay =
+    period === "today"
+      ? state.businessDay
+      : period === "7d"
+        ? dayOffset(state.businessDay, -6)
+        : period === "30d"
+          ? dayOffset(state.businessDay, -29)
+          : "";
+
+  const inRange = (d: string) => (minDay ? d >= minDay : true);
+
+  const periodSales = state.sales.filter(
+    (s) => s.status === "paid" && inRange(s.business_day),
+  );
+  const periodRevenue = periodSales.reduce((sum, s) => sum + s.total, 0);
+  const periodProfit = periodSales.reduce((sum, s) => sum + s.profit, 0);
+  const periodExpenses = state.expenses
+    .filter((e) => inRange(e.business_day))
+    .reduce((sum, e) => sum + e.amount, 0);
+  const periodMargin =
+    periodRevenue > 0 ? (periodProfit / periodRevenue) * 100 : 0;
+
+  const periodLabel =
+    period === "today"
+      ? "Hari ini"
+      : period === "7d"
+        ? "7 hari terakhir"
+        : period === "30d"
+          ? "30 hari terakhir"
+          : "Semua waktu";
+
   function exportCsv() {
     const rows = [
-      ["ID", "Tanggal", "Kasir", "Metode", "Subtotal", "Diskon", "Total", "Laba Kotor", "Status"],
-      ...state.sales.map((s) => [
-        `LABA-${String(s.id).padStart(5, "0")}`,
-        s.created_at,
-        s.cashier_name || "",
-        s.method,
-        s.subtotal,
-        s.discount,
-        s.total,
-        s.profit,
-        s.status,
-      ]),
+      [
+        "ID",
+        "Tanggal",
+        "Kasir",
+        "Metode",
+        "Subtotal",
+        "Diskon",
+        "Total",
+        "Laba Kotor",
+        "Status",
+      ],
+      ...state.sales
+        .filter((s) => inRange(s.business_day))
+        .map((s) => [
+          `LABA-${String(s.id).padStart(5, "0")}`,
+          s.created_at,
+          s.cashier_name || "",
+          s.method,
+          s.subtotal,
+          s.discount,
+          s.total,
+          s.profit,
+          s.status,
+        ]),
     ];
     const url = URL.createObjectURL(
-      new Blob(["\uFEFF" + rows.map((r) => r.map(csvCell).join(",")).join("\n")], {
-        type: "text/csv;charset=utf-8",
-      }),
+      new Blob(
+        ["\uFEFF" + rows.map((r) => r.map(csvCell).join(",")).join("\n")],
+        {
+          type: "text/csv;charset=utf-8",
+        },
+      ),
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = `laba-transaksi-${state.businessDay}.csv`;
+    a.download = `laba-transaksi-${period}-${state.businessDay}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -60,32 +117,60 @@ export default function Reports({
     <>
       {!showExpensesOnly && (
         <>
+          <div
+            className="section-head"
+            style={{ flexWrap: "wrap", marginBottom: 14 }}
+          >
+            <div className="seg-tabs">
+              {[
+                ["today", "Hari Ini"],
+                ["7d", "7 Hari"],
+                ["30d", "30 Hari"],
+                ["all", "Semua"],
+              ].map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={period === id ? "active" : ""}
+                  onClick={() => setPeriod(id as typeof period)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="sm" onClick={exportCsv}>
+              Ekspor CSV ({periodLabel})
+            </button>
+          </div>
+
           <div className="stats">
             <article className="stat-card">
-              <span>Omzet hari ini</span>
-              <b>{money(report.todayRevenue)}</b>
+              <span>Omzet ({periodLabel})</span>
+              <b>{money(periodRevenue)}</b>
+              <small>{periodSales.length} transaksi lunas</small>
             </article>
             <article className="stat-card positive">
-              <span>Laba kotor hari ini</span>
-              <b>{money(report.todayProfit)}</b>
+              <span>Laba kotor ({periodLabel})</span>
+              <b>{money(periodProfit)}</b>
+              <small>Margin kotor: {periodMargin.toFixed(1)}%</small>
             </article>
             <article className="stat-card warn">
               <span>Biaya operasional</span>
-              <b>{money(report.todayExpenses)}</b>
+              <b>{money(periodExpenses)}</b>
+              <small>Periode {periodLabel.toLowerCase()}</small>
             </article>
             <article className="stat-card">
               <span>Hasil setelah biaya tercatat</span>
-              <b>{money(report.todayProfit - report.todayExpenses)}</b>
+              <b>{money(periodProfit - periodExpenses)}</b>
             </article>
           </div>
 
           <div className="two-columns">
             <section className="panel">
               <div className="section-head">
-                <h2>Insight &amp; Rekomendasi Belanja ({state.settings.type})</h2>
-                <button type="button" className="sm" onClick={exportCsv}>
-                  Ekspor CSV
-                </button>
+                <h2>
+                  Insight &amp; Rekomendasi Belanja ({state.settings.type})
+                </h2>
               </div>
               <p className="muted" style={{ marginTop: 0 }}>
                 Margin kotor hari ini:{" "}
@@ -110,7 +195,8 @@ export default function Reports({
                 </div>
               ))}
               <p className="fine">
-                Ringkasan dihitung deterministik dari data transaksi, stok, dan biaya aktual usaha Anda.
+                Ringkasan dihitung deterministik dari data transaksi, stok, dan
+                biaya aktual usaha Anda.
               </p>
             </section>
 
@@ -158,7 +244,11 @@ export default function Reports({
           <div className="form-grid">
             <label>
               Keterangan biaya
-              <input name="label" required placeholder="mis. Listrik toko / Gas 3kg" />
+              <input
+                name="label"
+                required
+                placeholder="mis. Listrik toko / Gas 3kg"
+              />
             </label>
             <label>
               Kategori
@@ -196,17 +286,45 @@ export default function Reports({
                     <td>{ex.business_day}</td>
                     <td>{ex.label}</td>
                     <td>
-                      <span className="badge">{ex.category || "Operasional"}</span>
+                      <span className="badge">
+                        {ex.category || "Operasional"}
+                      </span>
                     </td>
                     <td className="tabular">{money(ex.amount)}</td>
                     <td>
-                      <button
-                        type="button"
-                        className="sm ghost"
-                        onClick={() => execute({ action: "delete_expense", expenseId: ex.id })}
-                      >
-                        <IconTrash size={14} />
-                      </button>
+                      {confirmExpenseId === ex.id ? (
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="sm danger"
+                            onClick={async () => {
+                              await execute({
+                                action: "delete_expense",
+                                expenseId: ex.id,
+                              });
+                              setConfirmExpenseId(null);
+                            }}
+                          >
+                            Hapus
+                          </button>
+                          <button
+                            type="button"
+                            className="sm ghost"
+                            onClick={() => setConfirmExpenseId(null)}
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="sm ghost"
+                          onClick={() => setConfirmExpenseId(ex.id)}
+                          aria-label="Hapus pengeluaran"
+                        >
+                          <IconTrash size={14} />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -11,18 +11,50 @@ import {
   IconShield,
   IconStore,
   IconX,
+  LabaLogo,
 } from "./Icons";
 import LabaChatbot from "./LabaChatbot";
+import ThemeToggle from "./ThemeToggle";
 
 type AuthMode = "login" | "register" | null;
 type ShowcaseTab = "ocr" | "pos" | "admin";
 
 const SAMPLE_OCR_ROWS = [
-  { name: "Kopi Arabika Gayo", qty: "5 kg", stock: "+5", cost: "Rp120.000", status: "Baru" },
-  { name: "Susu UHT Full Cream", qty: "12 pcs", stock: "+12", cost: "Rp18.000", status: "Cocok" },
-  { name: "Sirup Gula Aren", qty: "6 btl", stock: "+6", cost: "Rp35.000", status: "Cocok" },
-  { name: "Cup Kertas 12oz", qty: "100 pcs", stock: "+100", cost: "Rp850", status: "Baru" },
-  { name: "Buku Catatan A5", qty: "10 pcs", stock: "+10", cost: "Rp12.000", status: "Cocok" },
+  {
+    name: "Kopi Arabika Gayo",
+    qty: "5 kg",
+    stock: "+5",
+    cost: "Rp120.000",
+    status: "Baru",
+  },
+  {
+    name: "Susu UHT Full Cream",
+    qty: "12 pcs",
+    stock: "+12",
+    cost: "Rp18.000",
+    status: "Cocok",
+  },
+  {
+    name: "Sirup Gula Aren",
+    qty: "6 btl",
+    stock: "+6",
+    cost: "Rp35.000",
+    status: "Cocok",
+  },
+  {
+    name: "Cup Kertas 12oz",
+    qty: "100 pcs",
+    stock: "+100",
+    cost: "Rp850",
+    status: "Baru",
+  },
+  {
+    name: "Buku Catatan A5",
+    qty: "10 pcs",
+    stock: "+10",
+    cost: "Rp12.000",
+    status: "Cocok",
+  },
 ];
 
 const WORKFLOW_STEPS = [
@@ -78,9 +110,12 @@ export default function LandingPage({
   const [error, setError] = useState("");
 
   const proPrice = platform?.pro_price ?? PLAN_DEFINITIONS.pro.priceMonthly;
-  const bizPrice = platform?.business_price ?? PLAN_DEFINITIONS.business.priceMonthly;
-  const proQuota = platform?.pro_ocr_quota ?? PLAN_DEFINITIONS.pro.ocrQuotaMonthly;
-  const bizQuota = platform?.business_ocr_quota ?? PLAN_DEFINITIONS.business.ocrQuotaMonthly;
+  const bizPrice =
+    platform?.business_price ?? PLAN_DEFINITIONS.business.priceMonthly;
+  const proQuota =
+    platform?.pro_ocr_quota ?? PLAN_DEFINITIONS.pro.ocrQuotaMonthly;
+  const bizQuota =
+    platform?.business_ocr_quota ?? PLAN_DEFINITIONS.business.ocrQuotaMonthly;
 
   function openAuth(mode: "login" | "register") {
     setError(initialDbError || "");
@@ -150,7 +185,7 @@ export default function LandingPage({
       <header className="lp-nav">
         <div className="lp-nav-inner">
           <a href="#top" className="lp-brand">
-            <img src="/logo.svg" alt="LABA" width="96" height="23" />
+            <LabaLogo width={96} height={23} />
           </a>
 
           <nav className="lp-nav-links" aria-label="Navigasi utama">
@@ -162,6 +197,7 @@ export default function LandingPage({
           </nav>
 
           <div className="lp-nav-actions">
+            <ThemeToggle compact />
             <button
               id="btn-open-login"
               type="button"
@@ -186,15 +222,18 @@ export default function LandingPage({
         {/* Clean Flagship Hero */}
         <section className="lp-hero">
           <div className="lp-hero-inner">
+            <div className="lp-hero-pill">
+              <IconScan size={14} /> POS UMKM Multi-Usaha + Scan Nota AI
+            </div>
             <h1 className="lp-hero-title">
               Kasir UMKM yang rapi.
               <br />
               Stok otomatis dari foto nota.
             </h1>
             <p className="lp-hero-sub">
-              Satu ruang POS terpisah untuk setiap akun retail, kuliner, dan jasa. Mulai
-              gratis dengan menu Basic, lalu buka pembacaan foto nota AI dan laporan laba
-              kotor lewat Saweria.
+              Satu ruang POS terpisah untuk setiap akun retail, kuliner, dan
+              jasa. Mulai gratis dengan menu Basic, lalu buka pembacaan foto
+              nota AI dan laporan laba kotor lewat Saweria.
             </p>
 
             <div className="lp-hero-ctas">
@@ -239,7 +278,11 @@ export default function LandingPage({
                 <span />
                 <span />
               </div>
-              <div className="lp-window-tabs" role="tablist" aria-label="Pratinjau tampilan aplikasi">
+              <div
+                className="lp-window-tabs"
+                role="tablist"
+                aria-label="Pratinjau tampilan aplikasi"
+              >
                 <button
                   type="button"
                   role="tab"
@@ -286,7 +329,9 @@ export default function LandingPage({
                         <p className="eyebrow">CONTOH HASIL BACA</p>
                         <h3>GROSIR MAJU JAYA · No. 04223/TRX</h3>
                       </div>
-                      <span className="badge badge-pro">✓ Tidak ada nota ganda</span>
+                      <span className="badge badge-pro">
+                        ✓ Tidak ada nota ganda
+                      </span>
                     </div>
                     <div className="table-wrap">
                       <table>
@@ -302,12 +347,20 @@ export default function LandingPage({
                         <tbody>
                           {SAMPLE_OCR_ROWS.map((row) => (
                             <tr key={row.name}>
-                              <td><b>{row.name}</b></td>
+                              <td>
+                                <b>{row.name}</b>
+                              </td>
                               <td className="tabular muted">{row.qty}</td>
-                              <td><span className="badge badge-pro tabular">{row.stock}</span></td>
+                              <td>
+                                <span className="badge badge-pro tabular">
+                                  {row.stock}
+                                </span>
+                              </td>
                               <td className="tabular">{row.cost}</td>
                               <td>
-                                <span className={`badge ${row.status === "Cocok" ? "badge-business" : ""}`}>
+                                <span
+                                  className={`badge ${row.status === "Cocok" ? "badge-business" : ""}`}
+                                >
                                   {row.status}
                                 </span>
                               </td>
@@ -317,8 +370,15 @@ export default function LandingPage({
                       </table>
                     </div>
                     <div className="lp-demo-foot">
-                      <span className="muted tabular">Total nota: <b style={{ color: "var(--text)" }}>Rp1.231.000</b></span>
-                      <button type="button" className="lp-btn-light sm" onClick={() => openAuth("register")}>
+                      <span className="muted tabular">
+                        Total nota:{" "}
+                        <b style={{ color: "var(--text)" }}>Rp1.231.000</b>
+                      </span>
+                      <button
+                        type="button"
+                        className="lp-btn-light sm"
+                        onClick={() => openAuth("register")}
+                      >
                         Coba di ruang POS Anda →
                       </button>
                     </div>
@@ -335,7 +395,7 @@ export default function LandingPage({
                     </div>
                     <div className="lp-mini-kpi">
                       <span>Laba kotor</span>
-                      <b style={{ color: "#34d399" }}>Rp368.000</b>
+                      <b style={{ color: "var(--green-ink)" }}>Rp368.000</b>
                     </div>
                     <div className="lp-mini-kpi">
                       <span>Margin kotor</span>
@@ -360,7 +420,10 @@ export default function LandingPage({
                       ))}
                     </div>
                     <div className="lp-demo-cart">
-                      <div className="lp-demo-meta" style={{ marginBottom: 10 }}>
+                      <div
+                        className="lp-demo-meta"
+                        style={{ marginBottom: 10 }}
+                      >
                         <strong>Keranjang #0042</strong>
                         <span className="badge badge-pro">QRIS / Tunai</span>
                       </div>
@@ -394,7 +457,7 @@ export default function LandingPage({
                     </div>
                     <div className="lp-mini-kpi">
                       <span>Nota AI diproses</span>
-                      <b style={{ color: "#34d399" }}>318</b>
+                      <b style={{ color: "var(--green-ink)" }}>318</b>
                     </div>
                   </div>
                   <div className="lp-demo-panel" style={{ marginTop: 14 }}>
@@ -402,9 +465,15 @@ export default function LandingPage({
                       <div>
                         <b>Kopi Senja Nusantara</b>{" "}
                         <span className="badge badge-pro">→ PRO</span>
-                        <small>Pengirim Saweria: Budi S. · Rp79.000 · kopisenja</small>
+                        <small>
+                          Pengirim Saweria: Budi S. · Rp79.000 · kopisenja
+                        </small>
                       </div>
-                      <button type="button" className="success sm" onClick={() => openAuth("login")}>
+                      <button
+                        type="button"
+                        className="success sm"
+                        onClick={() => openAuth("login")}
+                      >
                         Setujui 30 hr
                       </button>
                     </div>
@@ -412,9 +481,16 @@ export default function LandingPage({
                       <div>
                         <b>Toko Bintang Jaya</b>{" "}
                         <span className="badge badge-warn">Tiket Bantuan</span>
-                        <small>Admin dapat masuk mode Bantu POS untuk koreksi stok &amp; refund</small>
+                        <small>
+                          Admin dapat masuk mode Bantu POS untuk koreksi stok
+                          &amp; refund
+                        </small>
                       </div>
-                      <button type="button" className="lp-btn-outline sm" onClick={() => openAuth("login")}>
+                      <button
+                        type="button"
+                        className="lp-btn-outline sm"
+                        onClick={() => openAuth("login")}
+                      >
                         Bantu POS
                       </button>
                     </div>
@@ -430,7 +506,9 @@ export default function LandingPage({
           <div className="lp-workflow-grid">
             <div>
               <p className="eyebrow">ALUR KERJA</p>
-              <h2 className="lp-left-h2">Dari daftar hingga siap jualan dalam tiga langkah.</h2>
+              <h2 className="lp-left-h2">
+                Dari daftar hingga siap jualan dalam tiga langkah.
+              </h2>
               <div className="lp-steps">
                 {WORKFLOW_STEPS.map((s) => (
                   <div className="lp-step" key={s.num}>
@@ -458,8 +536,8 @@ export default function LandingPage({
             <p className="eyebrow">FITUR UTAMA</p>
             <h2>Dirancang khusus untuk ritme belanja dan kasir UMKM.</h2>
             <p>
-              Fokus pada pencatatan yang cepat, akurat, dan terhubung antara stok, modal,
-              penjualan, serta laba kotor.
+              Fokus pada pencatatan yang cepat, akurat, dan terhubung antara
+              stok, modal, penjualan, serta laba kotor.
             </p>
           </div>
 
@@ -470,8 +548,9 @@ export default function LandingPage({
               </div>
               <h3>Ruang POS terpisah per akun</h3>
               <p>
-                Setiap pendaftaran otomatis mendapat katalog, riwayat transaksi, stok, dan
-                pengaturan sendiri yang sepenuhnya terisolasi dari pengguna lain.
+                Setiap pendaftaran otomatis mendapat katalog, riwayat transaksi,
+                stok, dan pengaturan sendiri yang sepenuhnya terisolasi dari
+                pengguna lain.
               </p>
             </article>
 
@@ -481,8 +560,8 @@ export default function LandingPage({
               </div>
               <h3>Foto nota masuk stok otomatis</h3>
               <p>
-                Fitur Pro mengekstrak barang, jumlah, satuan, konversi isi, dan harga beli
-                dari foto nota supplier dengan deteksi nota ganda.
+                Fitur Pro mengekstrak barang, jumlah, satuan, konversi isi, dan
+                harga beli dari foto nota supplier dengan deteksi nota ganda.
               </p>
             </article>
 
@@ -492,8 +571,9 @@ export default function LandingPage({
               </div>
               <h3>Laba kotor &amp; Admin Commander</h3>
               <p>
-                Pantau omzet, biaya operasional, dan margin harian. Jika ada kendala atau
-                salah input, Admin Commander siap membantu memperbaiki langsung.
+                Pantau omzet, biaya operasional, dan margin harian. Jika ada
+                kendala atau salah input, Admin Commander siap membantu
+                memperbaiki langsung.
               </p>
             </article>
           </div>
@@ -505,8 +585,8 @@ export default function LandingPage({
             <p className="eyebrow">HARGA &amp; PAKET</p>
             <h2>Mulai gratis, tingkatkan lewat Saweria.</h2>
             <p>
-              Setelah mendaftar, Anda langsung memilih menu Basic gratis atau paket Pro /
-              Business sesuai kebutuhan usaha.
+              Setelah mendaftar, Anda langsung memilih menu Basic gratis atau
+              paket Pro / Business sesuai kebutuhan usaha.
             </p>
           </div>
 
@@ -546,7 +626,8 @@ export default function LandingPage({
                 <span> / usaha / bulan</span>
               </div>
               <p className="lp-price-desc">
-                Semua menu Basic + {proQuota} foto nota AI, anti nota ganda &amp; laporan laba kotor.
+                Semua menu Basic + {proQuota} foto nota AI, anti nota ganda
+                &amp; laporan laba kotor.
               </p>
               <ul>
                 {PLAN_DEFINITIONS.pro.highlights.slice(0, 6).map((item) => (
@@ -572,7 +653,8 @@ export default function LandingPage({
                 <span> / usaha / bulan</span>
               </div>
               <p className="lp-price-desc">
-                Kuota {bizQuota} nota/bulan, hingga 3 outlet &amp; 10 akun pegawai kasir.
+                Kuota {bizQuota} nota/bulan, hingga 3 outlet &amp; 10 akun
+                pegawai kasir.
               </p>
               <ul>
                 {PLAN_DEFINITIONS.business.highlights.map((item) => (
@@ -631,7 +713,8 @@ export default function LandingPage({
           <div className="lp-cta-box">
             <h2>Siap merapikan kasir &amp; stok usaha Anda?</h2>
             <p>
-              Buat ruang POS gratis sekarang dan rasakan alur kerja yang jauh lebih cepat.
+              Buat ruang POS gratis sekarang dan rasakan alur kerja yang jauh
+              lebih cepat.
             </p>
             <div className="lp-hero-ctas" style={{ marginTop: 22 }}>
               <button
@@ -656,16 +739,24 @@ export default function LandingPage({
       <footer className="lp-footer">
         <div className="lp-footer-inner">
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <img src="/logo.svg" alt="LABA" width="76" height="18" />
+            <LabaLogo width={76} height={18} />
             <span className="muted" style={{ fontSize: 12 }}>
               POS untuk retail, kuliner, dan jasa.
             </span>
           </div>
           <div className="row-actions">
-            <button type="button" className="lp-inline-link" onClick={() => openAuth("login")}>
+            <button
+              type="button"
+              className="lp-inline-link"
+              onClick={() => openAuth("login")}
+            >
               Masuk POS / Admin
             </button>
-            <button type="button" className="lp-inline-link" onClick={() => openAuth("register")}>
+            <button
+              type="button"
+              className="lp-inline-link"
+              onClick={() => openAuth("register")}
+            >
               Daftar Usaha
             </button>
           </div>
@@ -680,8 +771,15 @@ export default function LandingPage({
           onClick={() => setAuthModal(null)}
         >
           <div className="auth-card" onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-              <img src="/logo.svg" alt="LABA" width="90" height="22" />
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: 16,
+              }}
+            >
+              <LabaLogo width={90} height={22} />
               <button
                 type="button"
                 className="sm ghost"
@@ -755,10 +853,17 @@ export default function LandingPage({
                     required
                   />
                 </label>
-                <button id="btn-login-submit" className="lp-btn-light full-btn" disabled={busy}>
+                <button
+                  id="btn-login-submit"
+                  className="lp-btn-light full-btn"
+                  disabled={busy}
+                >
                   {busy ? "Memeriksa akun…" : "Masuk ke POS →"}
                 </button>
-                <p className="fine" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                <p
+                  className="fine"
+                  style={{ display: "flex", gap: 6, alignItems: "center" }}
+                >
                   <IconShield size={14} />
                   Setiap akun otomatis diarahkan ke ruang POS miliknya sendiri.
                 </p>
@@ -767,7 +872,8 @@ export default function LandingPage({
               <form onSubmit={submitRegister}>
                 <h2>Buat ruang POS baru</h2>
                 <p className="sub">
-                  Setelah daftar, Anda langsung memilih paket Basic gratis atau Pro via Saweria.
+                  Setelah daftar, Anda langsung memilih paket Basic gratis atau
+                  Pro via Saweria.
                 </p>
                 <div className="form-grid-2">
                   <label>
@@ -783,7 +889,11 @@ export default function LandingPage({
                   </label>
                   <label>
                     Jenis usaha
-                    <select id="reg-type" name="businessType" defaultValue="Retail">
+                    <select
+                      id="reg-type"
+                      name="businessType"
+                      defaultValue="Retail"
+                    >
                       <option value="Retail">Retail / Toko</option>
                       <option value="Kuliner">Kuliner / Kafe</option>
                       <option value="Jasa">Jasa / Servis</option>
@@ -828,7 +938,11 @@ export default function LandingPage({
                   <input type="checkbox" name="seedSamples" defaultChecked />
                   <span>Isi contoh katalog sesuai jenis usaha</span>
                 </label>
-                <button id="btn-register-submit" className="lp-btn-light full-btn" disabled={busy}>
+                <button
+                  id="btn-register-submit"
+                  className="lp-btn-light full-btn"
+                  disabled={busy}
+                >
                   {busy ? "Menyiapkan ruang POS…" : "Daftar & Pilih Paket →"}
                 </button>
               </form>

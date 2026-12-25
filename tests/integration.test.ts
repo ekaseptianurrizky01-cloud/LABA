@@ -9,9 +9,18 @@ import {
   getSessionUserByToken,
   logoutSession,
 } from "../src/server/auth-service.ts";
-import { commandForBusiness, getStateForBusiness } from "../src/server/pos-service.ts";
-import { adminCommand, getAdminDashboard } from "../src/server/admin-service.ts";
-import { processSaweriaWebhook, computeSaweriaSignature } from "../src/server/saweria.ts";
+import {
+  commandForBusiness,
+  getStateForBusiness,
+} from "../src/server/pos-service.ts";
+import {
+  adminCommand,
+  getAdminDashboard,
+} from "../src/server/admin-service.ts";
+import {
+  processSaweriaWebhook,
+  computeSaweriaSignature,
+} from "../src/server/saweria.ts";
 import { resetLocalDatabaseForTests } from "../src/server/sqlite.ts";
 
 test("multi-tenant POS, transaksi atomik, Saweria upgrade, nota AI & Admin Commander", async () => {
@@ -30,7 +39,10 @@ test("multi-tenant POS, transaksi atomik, Saweria upgrade, nota AI & Admin Comma
 
   try {
     // 1. Admin Commander seeded automatically with admin / admin123
-    const adminLogin = await loginUser({ username: "admin", password: "admin123" });
+    const adminLogin = await loginUser({
+      username: "admin",
+      password: "admin123",
+    });
     assert.equal(adminLogin.user.role, "super_admin");
     assert.equal(adminLogin.user.businessId, null);
 
@@ -79,11 +91,14 @@ test("multi-tenant POS, transaksi atomik, Saweria upgrade, nota AI & Admin Comma
       received: 200000,
       method: "Tunai",
     };
-    const r = (await commandForBusiness(bizA, regA.user, order)) as { saleId: number };
+    const r = (await commandForBusiness(bizA, regA.user, order)) as {
+      saleId: number;
+    };
     assert.equal((await getStateForBusiness(bizA)).sales.length, 1);
     assert.equal((await getStateForBusiness(bizB)).sales.length, 0); // tenant isolation!
     assert.equal(
-      (await getStateForBusiness(bizA)).products.find((p) => p.id === kaosA.id)!.stock,
+      (await getStateForBusiness(bizA)).products.find((p) => p.id === kaosA.id)!
+        .stock,
       23,
     );
 
@@ -123,13 +138,20 @@ test("multi-tenant POS, transaksi atomik, Saweria upgrade, nota AI & Admin Comma
     assert.equal((await getStateForBusiness(bizA)).sales[0].profit, 80000);
 
     // Refund once succeeds, second refund fails
-    await commandForBusiness(bizA, regA.user, { action: "refund", saleId: r.saleId });
+    await commandForBusiness(bizA, regA.user, {
+      action: "refund",
+      saleId: r.saleId,
+    });
     assert.equal(
-      (await getStateForBusiness(bizA)).products.find((p) => p.id === kaosA.id)!.stock,
+      (await getStateForBusiness(bizA)).products.find((p) => p.id === kaosA.id)!
+        .stock,
       25,
     );
     await assert.rejects(
-      commandForBusiness(bizA, regA.user, { action: "refund", saleId: r.saleId }),
+      commandForBusiness(bizA, regA.user, {
+        action: "refund",
+        saleId: r.saleId,
+      }),
       /sudah direfund/,
     );
 
@@ -144,7 +166,9 @@ test("multi-tenant POS, transaksi atomik, Saweria upgrade, nota AI & Admin Comma
       initialStock: 1,
       tracked: true,
     });
-    const raceProd = (await getStateForBusiness(bizA)).products.find((p) => p.sku === "RACE")!;
+    const raceProd = (await getStateForBusiness(bizA)).products.find(
+      (p) => p.sku === "RACE",
+    )!;
     const raceOrder = {
       action: "checkout",
       items: [{ productId: raceProd.id, quantity: 1 }],
@@ -153,8 +177,14 @@ test("multi-tenant POS, transaksi atomik, Saweria upgrade, nota AI & Admin Comma
       method: "Tunai",
     };
     const competing = await Promise.allSettled([
-      commandForBusiness(bizA, regA.user, { ...raceOrder, requestKey: "race-a" }),
-      commandForBusiness(bizA, regA.user, { ...raceOrder, requestKey: "race-b" }),
+      commandForBusiness(bizA, regA.user, {
+        ...raceOrder,
+        requestKey: "race-a",
+      }),
+      commandForBusiness(bizA, regA.user, {
+        ...raceOrder,
+        requestKey: "race-b",
+      }),
     ]);
     assert.equal(competing.filter((x) => x.status === "fulfilled").length, 1);
     assert.equal(competing.filter((x) => x.status === "rejected").length, 1);
@@ -179,7 +209,11 @@ test("multi-tenant POS, transaksi atomik, Saweria upgrade, nota AI & Admin Comma
 
     // Non-admin cannot access Admin Commander
     await assert.rejects(
-      adminCommand(regA.user, { action: "update_business", businessId: bizA, plan: "pro" }),
+      adminCommand(regA.user, {
+        action: "update_business",
+        businessId: bizA,
+        plan: "pro",
+      }),
       /Admin Commander/,
     );
 
@@ -236,7 +270,11 @@ test("multi-tenant POS, transaksi atomik, Saweria upgrade, nota AI & Admin Comma
           suggestedSellPrice: 25000,
         },
       ],
-    })) as { purchaseId: number; createdProducts: number; updatedProducts: number };
+    })) as {
+      purchaseId: number;
+      createdProducts: number;
+      updatedProducts: number;
+    };
     assert.equal(purchaseRes.createdProducts, 1);
     assert.equal(purchaseRes.updatedProducts, 1);
 
@@ -317,7 +355,10 @@ test("multi-tenant POS, transaksi atomik, Saweria upgrade, nota AI & Admin Comma
       donator_email: "sari@example.com",
       message: "bayar business untuk kopisari",
     };
-    const validSig = computeSaweriaSignature("test-saweria-secret-123", saweriaPayload);
+    const validSig = computeSaweriaSignature(
+      "test-saweria-secret-123",
+      saweriaPayload,
+    );
     await assert.rejects(
       processSaweriaWebhook({
         callbackSignature: validSig,
@@ -332,10 +373,116 @@ test("multi-tenant POS, transaksi atomik, Saweria upgrade, nota AI & Admin Comma
     assert.equal(webhookRes.matched, true);
     assert.equal((await getStateForBusiness(bizB)).settings.plan, "business");
 
-    // 9. Admin dashboard aggregates both tenants accurately
+    // 9. Opname stok fisik (stock_set), hapus produk aman, staf kasir & reset password
+    await commandForBusiness(bizA, regA.user, {
+      action: "stock_set",
+      productId: kaosA.id,
+      targetStock: 40,
+      reason: "Opname rak bulanan",
+    });
+    assert.equal(
+      (await getStateForBusiness(bizA)).products.find((p) => p.id === kaosA.id)!
+        .stock,
+      40,
+    );
+
+    // Unused product can be deleted; sold product cannot
+    await commandForBusiness(bizA, regA.user, {
+      action: "product",
+      sku: "TMP-DEL",
+      name: "Produk Sementara",
+      category: "Retail",
+      price: 5000,
+      cost: 2000,
+      initialStock: 3,
+      tracked: true,
+    });
+    const tmpProd = (await getStateForBusiness(bizA)).products.find(
+      (p) => p.sku === "TMP-DEL",
+    )!;
+    await commandForBusiness(bizA, regA.user, {
+      action: "delete_product",
+      productId: tmpProd.id,
+    });
+    assert.equal(
+      (await getStateForBusiness(bizA)).products.some(
+        (p) => p.sku === "TMP-DEL",
+      ),
+      false,
+    );
+    await assert.rejects(
+      commandForBusiness(bizA, regA.user, {
+        action: "delete_product",
+        productId: kaosA.id,
+      }),
+      /riwayat penjualan/,
+    );
+
+    // Business tenant creates cashier account, resets password, cashier blocked from settings
+    await commandForBusiness(bizB, regB.user, {
+      action: "staff_create",
+      displayName: "Kasir Sari",
+      username: "kasirsari",
+      password: "password123",
+    });
+    const cashierLogin = await loginUser({
+      username: "kasirsari",
+      password: "password123",
+    });
+    assert.equal(cashierLogin.user.role, "cashier");
+    await assert.rejects(
+      commandForBusiness(bizB, cashierLogin.user, {
+        action: "settings",
+        name: "Diubah Kasir",
+        type: "Retail",
+      }),
+      /pemilik usaha/,
+    );
+    await commandForBusiness(bizB, regB.user, {
+      action: "staff_reset_password",
+      userId: cashierLogin.user.id,
+      newPassword: "newpassword123",
+    });
+    const cashierRelogin = await loginUser({
+      username: "kasirsari",
+      password: "newpassword123",
+    });
+    assert.equal(cashierRelogin.user.username, "kasirsari");
+
+    // Admin update_business auto-assigns Pro quota when upgrading from Basic with 0 quota
+    const regC = await registerUser({
+      username: "tokocandra",
+      displayName: "Candra",
+      password: "password123",
+      businessName: "Toko Candra",
+      businessType: "Retail",
+    });
+    await adminCommand(adminLogin.user, {
+      action: "update_business",
+      businessId: regC.user.businessId!,
+      plan: "pro",
+      ocrQuota: 0,
+      addDays: 30,
+    });
+    assert.equal(
+      (await getStateForBusiness(regC.user.businessId!)).settings.ocrQuota,
+      150,
+    );
+
+    // verifySameOrigin handles comma-separated x-forwarded-host headers cleanly
+    const { verifySameOrigin } = await import("../src/server/auth.ts");
+    const proxyReq = new Request("http://127.0.0.1:3000/api", {
+      headers: {
+        origin: "https://laba-pos.app.github.dev",
+        "x-forwarded-host": "laba-pos.app.github.dev, 127.0.0.1:3000",
+      },
+    });
+    assert.equal(verifySameOrigin(proxyReq), true);
+
+    // 10. Admin dashboard aggregates tenants accurately
     const dashboard = await getAdminDashboard();
-    assert.equal(dashboard.summary.totalBusinesses, 2);
-    assert.equal(dashboard.summary.proBusinesses, 1);
+    assert.equal(dashboard.summary.totalBusinesses, 3);
+    assert.equal(dashboard.summary.proBusinesses, 2);
     assert.equal(dashboard.summary.businessTierCount, 1);
     assert.ok(dashboard.auditLogs.length >= 4);
   } finally {
@@ -347,7 +494,8 @@ test("multi-tenant POS, transaksi atomik, Saweria upgrade, nota AI & Admin Comma
     else process.env.VERCEL = oldVercel;
     if (oldDataDir === undefined) delete process.env.LABA_DATA_DIR;
     else process.env.LABA_DATA_DIR = oldDataDir;
-    if (oldWebhookSecret === undefined) delete process.env.SAWERIA_WEBHOOK_SECRET;
+    if (oldWebhookSecret === undefined)
+      delete process.env.SAWERIA_WEBHOOK_SECRET;
     else process.env.SAWERIA_WEBHOOK_SECRET = oldWebhookSecret;
     rmSync(folder, { recursive: true, force: true });
   }

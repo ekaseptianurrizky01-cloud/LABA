@@ -3,6 +3,7 @@ export type Product = {
   sku: string;
   name: string;
   category: string;
+  unit?: string;
   price: number;
   cost: number;
   stock: number;

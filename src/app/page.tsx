@@ -6,6 +6,7 @@ import LandingPage from "../components/LandingPage";
 import PlanPicker from "../components/PlanPicker";
 import PosWorkspace from "../components/PosWorkspace";
 import AdminCommander from "../components/AdminCommander";
+import { LabaLogo } from "../components/Icons";
 
 export default function HomePage() {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -46,7 +47,7 @@ export default function HomePage() {
     return (
       <main className="loading-screen">
         <div className="loading-box">
-          <img src="/logo.svg" alt="LABA" width="116" height="28" />
+          <LabaLogo width={116} height={28} />
           <div className="spinner" />
           <p className="muted">Menyiapkan LABA…</p>
         </div>
@@ -81,6 +82,7 @@ export default function HomePage() {
         username={user.username}
         platform={platform}
         requests={[]}
+        onRefreshStatus={refreshSession}
         onLogout={handleLogout}
         onSelectBasic={async () => {
           const r = await fetch("/api", {
@@ -96,7 +98,10 @@ export default function HomePage() {
           const r = await fetch("/api", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "subscription_request", ...payload }),
+            body: JSON.stringify({
+              action: "subscription_request",
+              ...payload,
+            }),
           });
           return r.ok;
         }}

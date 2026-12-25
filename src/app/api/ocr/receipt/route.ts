@@ -1,11 +1,46 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "../../../../server/auth-service.ts";
-import { loadSampleReceiptBuffer, scanReceiptImage } from "../../../../server/ocr-service.ts";
+import {
+  loadSampleReceiptBuffer,
+  loadSavedReceiptFile,
+  scanReceiptImage,
+} from "../../../../server/ocr-service.ts";
 import { apiError, appError } from "../../../../server/api-error.ts";
 import { verifySameOrigin } from "../../../../server/auth.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+export async function GET(request: Request) {
+  try {
+    const user = await requireUser(request);
+    const url = new URL(request.url);
+    const fileParam = url.searchParams.get("file") || "";
+    const found = loadSavedReceiptFile({
+      fileParam,
+      businessId: user.businessId,
+      isAdmin: user.role === "super_admin",
+    });
+    if (!found) {
+      return NextResponse.json(
+        { error: "Bukti foto nota tidak ditemukan" },
+        { status: 404 },
+      );
+    }
+    return new NextResponse(new Uint8Array(found.buffer), {
+      headers: {
+        "Content-Type": found.mimeType,
+        "Cache-Control": "private, max-age=3600",
+      },
+    });
+  } catch (error) {
+    const result = apiError(error);
+    return NextResponse.json(
+      { error: result.error },
+      { status: result.status },
+    );
+  }
+}
 
 export async function POST(request: Request) {
   try {
@@ -46,16 +81,23 @@ export async function POST(request: Request) {
         isSampleDemo = true;
         buffer = loadSampleReceiptBuffer();
         mimeType = "image/jpeg";
-      } else if (typeof body?.imageBase64 === "string" && body.imageBase64.trim()) {
+      } else if (
+        typeof body?.imageBase64 === "string" &&
+        body.imageBase64.trim()
+      ) {
         mimeType = String(body.mimeType || "image/jpeg");
-        const cleanBase64 = body.imageBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, "");
+        const cleanBase64 = body.imageBase64.replace(
+          /^data:image\/[a-zA-Z0-9+.-]+;base64,/,
+          "",
+        );
         buffer = Buffer.from(cleanBase64, "base64");
       } else {
         throw Error("Foto nota wajib dikirim");
       }
     }
 
-    if (!businessId) throw appError("NOT_FOUND", "Ruang usaha tujuan tidak valid");
+    if (!businessId)
+      throw appError("NOT_FOUND", "Ruang usaha tujuan tidak valid");
     const result = await scanReceiptImage({
       businessId,
       buffer,
@@ -64,7 +106,9 @@ export async function POST(request: Request) {
       isAdminOverride: user.role === "super_admin",
     });
 
-    return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json(result, {
+      headers: { "Cache-Control": "no-store" },
+    });
   } catch (error) {
     const result = apiError(error);
     if (result.status >= 500) {

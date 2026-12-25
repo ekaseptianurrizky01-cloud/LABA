@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { hasFeature, BUSINESS_TYPE_TIPS, type BusinessType } from "../domain/plans";
+import {
+  hasFeature,
+  BUSINESS_TYPE_TIPS,
+  type BusinessType,
+} from "../domain/plans";
 import { money, shortDate, type AuthUser, type State } from "../types";
 import Checkout from "./Checkout";
 import Catalog from "./Catalog";
@@ -15,6 +19,7 @@ import SupportView from "./SupportView";
 import PlanPicker from "./PlanPicker";
 import ProGate from "./ProGate";
 import LabaChatbot from "./LabaChatbot";
+import ThemeToggle from "./ThemeToggle";
 import {
   IconBox,
   IconCashier,
@@ -25,11 +30,13 @@ import {
   IconLayers,
   IconLock,
   IconLogOut,
+  IconPrinter,
   IconReceipt,
   IconScan,
   IconSettings,
   IconUsers,
   IconWallet,
+  LabaLogo,
 } from "./Icons";
 
 type TabId =
@@ -58,9 +65,21 @@ export default function PosWorkspace({
 }) {
   const [state, setState] = useState<State | null>(null);
   const [tab, setTab] = useState<TabId>("Dashboard");
-  const [billingTarget, setBillingTarget] = useState<"pro" | "business" | null>(null);
-  const [message, setMessage] = useState<{ text: string; type: "info" | "success" | "error" } | null>(null);
+  const [billingTarget, setBillingTarget] = useState<"pro" | "business" | null>(
+    null,
+  );
+  const [message, setMessage] = useState<{
+    text: string;
+    type: "info" | "success" | "error";
+    receiptSaleId?: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [stockMode, setStockMode] = useState<"adjust" | "opname">("adjust");
+  const [selectedStockProductId, setSelectedStockProductId] =
+    useState<number>(0);
+  const [historyFocusSaleId, setHistoryFocusSaleId] = useState<number | null>(
+    null,
+  );
 
   async function load() {
     try {
@@ -92,16 +111,20 @@ export default function PosWorkspace({
       const data = await r.json();
       if (!r.ok) throw Error(data.error || "Gagal menyimpan");
       setState(data.state);
+      const createdSaleId =
+        body.action === "checkout" && data.result?.saleId
+          ? Number(data.result.saleId)
+          : undefined;
       const msg =
         customMsg ||
         (body.action === "checkout"
-          ? `Transaksi #${data.result.saleId} tersimpan. Buka Riwayat untuk cetak struk.`
+          ? `Transaksi #${data.result.saleId} tersimpan.`
           : body.action === "subscription_request"
             ? "Konfirmasi Saweria terkirim ke Admin Commander! Mohon tunggu verifikasi."
             : body.action === "support_ticket"
               ? "Tiket bantuan berhasil dikirim ke Admin Commander."
               : "Perubahan tersimpan.");
-      setMessage({ text: msg, type: "success" });
+      setMessage({ text: msg, type: "success", receiptSaleId: createdSaleId });
       return true;
     } catch (e) {
       setMessage({
@@ -116,7 +139,7 @@ export default function PosWorkspace({
     return (
       <main className="loading-screen">
         <div className="loading-box">
-          <img src="/logo.svg" alt="LABA" width="118" height="28" />
+          <LabaLogo width={118} height={28} />
           {loading ? (
             <>
               <div className="spinner" />
@@ -136,19 +159,33 @@ export default function PosWorkspace({
   }
 
   const plan = state.settings.plan;
+  const isCashier = user.role === "cashier";
   const canOcr = hasFeature(plan, "receipt_ocr");
   const canReports = hasFeature(plan, "reports_advanced");
   const canExpenses = hasFeature(plan, "expenses");
   const canMulti = hasFeature(plan, "multi_outlet");
-  const bizTip = BUSINESS_TYPE_TIPS[(state.settings.type as BusinessType) || "Retail"] || BUSINESS_TYPE_TIPS.Retail;
+  const bizTip =
+    BUSINESS_TYPE_TIPS[(state.settings.type as BusinessType) || "Retail"] ||
+    BUSINESS_TYPE_TIPS.Retail;
 
   const paidToday = state.sales.filter(
     (s) => s.business_day === state.businessDay && s.status === "paid",
   );
   const revenue = paidToday.reduce((a, s) => a + s.total, 0);
   const profit = paidToday.reduce((a, s) => a + s.profit, 0);
+  const expensesToday = state.expenses
+    .filter((e) => e.business_day === state.businessDay)
+    .reduce((a, e) => a + e.amount, 0);
   const low = state.products.filter((p) => p.track_stock && p.stock <= 5);
-  const pendingSub = state.subscriptionRequests.find((r) => r.status === "pending");
+  const pendingSub = state.subscriptionRequests.find(
+    (r) => r.status === "pending",
+  );
+  const trackedProducts = state.products.filter((p) => p.track_stock);
+  const activeStockProdId = trackedProducts.some(
+    (p) => p.id === selectedStockProductId,
+  )
+    ? selectedStockProductId
+    : (trackedProducts[0]?.id ?? 0);
 
   const basicNav: { id: TabId; icon: React.ReactNode }[] = [
     { id: "Dashboard", icon: <IconDashboard size={17} /> },
@@ -161,16 +198,27 @@ export default function PosWorkspace({
   const proNav: { id: TabId; icon: React.ReactNode; locked: boolean }[] = [
     { id: "Scan Nota AI", icon: <IconScan size={17} />, locked: !canOcr },
     { id: "Pembelian Nota", icon: <IconReceipt size={17} />, locked: !canOcr },
-    { id: "Laporan & insight", icon: <IconChart size={17} />, locked: !canReports },
+    {
+      id: "Laporan & insight",
+      icon: <IconChart size={17} />,
+      locked: !canReports,
+    },
     { id: "Pengeluaran", icon: <IconWallet size={17} />, locked: !canExpenses },
   ];
 
-  const accountNav: { id: TabId; icon: React.ReactNode; locked?: boolean }[] = [
-    { id: "Outlet & Staf", icon: <IconUsers size={17} />, locked: !canMulti },
-    { id: "Langganan", icon: <IconCrown size={17} /> },
-    { id: "Bantuan", icon: <IconHelp size={17} /> },
-    { id: "Pengaturan", icon: <IconSettings size={17} /> },
-  ];
+  const accountNav: { id: TabId; icon: React.ReactNode; locked?: boolean }[] =
+    isCashier
+      ? [{ id: "Bantuan", icon: <IconHelp size={17} /> }]
+      : [
+          {
+            id: "Outlet & Staf",
+            icon: <IconUsers size={17} />,
+            locked: !canMulti,
+          },
+          { id: "Langganan", icon: <IconCrown size={17} /> },
+          { id: "Bantuan", icon: <IconHelp size={17} /> },
+          { id: "Pengaturan", icon: <IconSettings size={17} /> },
+        ];
 
   function goToBilling(target: "pro" | "business") {
     setBillingTarget(target);
@@ -182,10 +230,14 @@ export default function PosWorkspace({
     <div className="shell">
       <aside className="sidebar">
         <div className="sidebar-logo">
-          <img src="/logo.svg" alt="LABA" width="106" height="25" />
+          <LabaLogo width={106} height={25} />
           <span
             className={`badge ${
-              plan === "business" ? "badge-business" : plan === "pro" ? "badge-pro" : ""
+              plan === "business"
+                ? "badge-business"
+                : plan === "pro"
+                  ? "badge-pro"
+                  : ""
             }`}
             style={{ textTransform: "uppercase" }}
           >
@@ -200,7 +252,7 @@ export default function PosWorkspace({
               {state.settings.type}
             </span>
             {plan !== "basic" && state.settings.planExpiresAt && (
-              <span style={{ fontSize: 10, color: "var(--green)" }}>
+              <span style={{ fontSize: 10, color: "var(--green-ink)" }}>
                 s/d {shortDate(state.settings.planExpiresAt)}
               </span>
             )}
@@ -243,7 +295,9 @@ export default function PosWorkspace({
                 {item.icon}
                 {item.id}
               </span>
-              {item.locked && <IconLock size={13} style={{ color: "var(--muted)" }} />}
+              {item.locked && (
+                <IconLock size={13} style={{ color: "var(--muted)" }} />
+              )}
             </button>
           ))}
         </nav>
@@ -265,23 +319,47 @@ export default function PosWorkspace({
                 {item.icon}
                 {item.id}
               </span>
-              {item.locked && <IconLock size={13} style={{ color: "var(--muted)" }} />}
+              {item.locked && (
+                <IconLock size={13} style={{ color: "var(--muted)" }} />
+              )}
             </button>
           ))}
         </nav>
 
         <div className="sidebar-footer">
-          {plan === "basic" && (
-            <button type="button" className="primary sm full-btn" onClick={() => goToBilling("pro")}>
+          {!isCashier && plan === "basic" && (
+            <button
+              type="button"
+              className="primary sm full-btn"
+              onClick={() => goToBilling("pro")}
+            >
               <IconCrown size={14} /> Upgrade Pro (Saweria)
             </button>
           )}
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 6,
+            }}
+          >
+            <ThemeToggle compact />
+            <span className="badge" style={{ fontSize: 10 }}>
+              {isCashier ? "Kasir" : "Pemilik"}
+            </span>
+          </div>
           <div className="user-row">
             <div style={{ minWidth: 0 }}>
               <strong>{user.displayName}</strong>
               <small className="mono">{user.username}</small>
             </div>
-            <button type="button" className="sm ghost" onClick={onLogout} title="Keluar">
+            <button
+              type="button"
+              className="sm ghost"
+              onClick={onLogout}
+              title="Keluar"
+            >
               <IconLogOut size={16} />
             </button>
           </div>
@@ -292,7 +370,8 @@ export default function PosWorkspace({
         <header className="page-head">
           <div>
             <p className="eyebrow">
-              {state.settings.name.toUpperCase()} · {state.settings.type.toUpperCase()}
+              {state.settings.name.toUpperCase()} ·{" "}
+              {state.settings.type.toUpperCase()}
             </p>
             <h1>{tab}</h1>
           </div>
@@ -303,30 +382,58 @@ export default function PosWorkspace({
                 day: "numeric",
                 month: "long",
                 year: "numeric",
+                timeZone: "Asia/Jakarta",
               })}
               <small>Zona Asia/Jakarta · POS terisolasi</small>
             </div>
           </div>
         </header>
 
-        {pendingSub && plan === "basic" && tab !== "Langganan" && (
-          <div className="notification warn">
-            <span>
-              Pengajuan upgrade ke <b>{pendingSub.requested_plan.toUpperCase()}</b> sedang
-              menunggu verifikasi Saweria oleh Admin Commander.
-            </span>
-            <button type="button" className="sm" onClick={() => setTab("Langganan")}>
-              Lihat status
-            </button>
-          </div>
-        )}
+        {!isCashier &&
+          pendingSub &&
+          plan === "basic" &&
+          tab !== "Langganan" && (
+            <div className="notification warn">
+              <span>
+                Pengajuan upgrade ke{" "}
+                <b>{pendingSub.requested_plan.toUpperCase()}</b> sedang menunggu
+                verifikasi Saweria oleh Admin Commander.
+              </span>
+              <button
+                type="button"
+                className="sm"
+                onClick={() => setTab("Langganan")}
+              >
+                Lihat status
+              </button>
+            </div>
+          )}
 
         {message && (
           <div className={`notification ${message.type}`} role="status">
             <span>{message.text}</span>
-            <button type="button" className="sm ghost" onClick={() => setMessage(null)}>
-              ×
-            </button>
+            <div className="row-actions">
+              {message.receiptSaleId && (
+                <button
+                  type="button"
+                  className="sm primary"
+                  onClick={() => {
+                    setHistoryFocusSaleId(message.receiptSaleId!);
+                    setTab("Riwayat");
+                    setMessage(null);
+                  }}
+                >
+                  <IconPrinter size={13} /> Lihat &amp; Cetak Struk
+                </button>
+              )}
+              <button
+                type="button"
+                className="sm ghost"
+                onClick={() => setMessage(null)}
+              >
+                ×
+              </button>
+            </div>
           </div>
         )}
 
@@ -336,18 +443,28 @@ export default function PosWorkspace({
               <article className="stat-card">
                 <span>Omzet hari ini</span>
                 <b>{money(revenue)}</b>
+                <small>{paidToday.length} transaksi lunas</small>
               </article>
               <article className="stat-card positive">
                 <span>Laba kotor hari ini</span>
                 <b>{money(profit)}</b>
+                <small>
+                  Bersih stlh biaya: {money(profit - expensesToday)}
+                </small>
               </article>
               <article className="stat-card">
-                <span>Transaksi lunas</span>
-                <b>{paidToday.length}</b>
+                <span>Total produk aktif</span>
+                <b>{state.products.length} item</b>
+                <small>{trackedProducts.length} lacak stok</small>
               </article>
               <article className={`stat-card ${low.length > 0 ? "warn" : ""}`}>
                 <span>Stok menipis</span>
                 <b>{low.length} produk</b>
+                <small>
+                  {low.length > 0
+                    ? "Batas peringatan ≤ 5 unit"
+                    : "Semua stok aman"}
+                </small>
               </article>
             </div>
 
@@ -366,18 +483,36 @@ export default function PosWorkspace({
                 <h2>{bizTip.restockLabel}</h2>
                 {low.map((p) => (
                   <div className="cart-line" key={p.id}>
-                    <span>{p.name}</span>
-                    <b className="tabular" style={{ color: "var(--amber)" }}>
-                      {p.stock} {p.unit || "unit"}
-                    </b>
+                    <div>
+                      <span>{p.name}</span>
+                      <small className="mono">{p.sku}</small>
+                    </div>
+                    <button
+                      type="button"
+                      className="sm ghost"
+                      onClick={() => {
+                        setSelectedStockProductId(p.id);
+                        setTab("Persediaan");
+                      }}
+                    >
+                      <b className="tabular" style={{ color: "var(--amber)" }}>
+                        {p.stock} {p.unit || "unit"}
+                      </b>
+                    </button>
                   </div>
                 ))}
                 {!low.length && (
-                  <p className="muted">Semua persediaan berada di atas batas 5 unit.</p>
+                  <p className="muted">
+                    Semua persediaan berada di atas batas 5 unit.
+                  </p>
                 )}
                 <p className="fine">{bizTip.focus}</p>
                 <div className="row-actions" style={{ marginTop: 12 }}>
-                  <button type="button" className="sm" onClick={() => setTab("Persediaan")}>
+                  <button
+                    type="button"
+                    className="sm"
+                    onClick={() => setTab("Persediaan")}
+                  >
                     Kelola stok →
                   </button>
                   <button
@@ -392,10 +527,17 @@ export default function PosWorkspace({
             </div>
 
             <div className="row-actions">
-              <button type="button" className="primary" onClick={() => setTab("Kasir")}>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => setTab("Kasir")}
+              >
                 <IconCashier size={16} /> Buka Kasir →
               </button>
-              {plan === "basic" && (
+              <button type="button" onClick={() => setTab("Produk & layanan")}>
+                <IconBox size={15} /> Kelola Katalog
+              </button>
+              {!isCashier && plan === "basic" && (
                 <button type="button" onClick={() => goToBilling("pro")}>
                   <IconCrown size={15} /> Aktifkan Fitur Pro via Saweria
                 </button>
@@ -416,6 +558,10 @@ export default function PosWorkspace({
           <Catalog
             products={state.products}
             defaultCategory={state.settings.type}
+            onQuickRestock={(pid) => {
+              setSelectedStockProductId(pid);
+              setTab("Persediaan");
+            }}
             execute={execute}
           />
         )}
@@ -425,56 +571,164 @@ export default function PosWorkspace({
             <section className="panel">
               <div className="section-head" style={{ flexWrap: "wrap" }}>
                 <div>
-                  <h2>Penyesuaian Stok Manual</h2>
+                  <h2>
+                    {stockMode === "adjust"
+                      ? "Penyesuaian Stok Manual (+/-)"
+                      : "Opname Stok Fisik (Set Target)"}
+                  </h2>
                   <p className="muted" style={{ margin: 0 }}>
-                    Gunakan angka positif untuk barang masuk dan negatif untuk koreksi keluar.
+                    {stockMode === "adjust"
+                      ? "Gunakan angka positif untuk barang masuk dan negatif untuk koreksi keluar."
+                      : "Masukkan jumlah fisik sebenarnya di rak — sistem menghitung selisih otomatis."}
                   </p>
                 </div>
-                <button type="button" className="sm" onClick={() => setTab("Scan Nota AI")}>
-                  <IconScan size={14} /> Input Otomatis via Foto Nota (Pro)
-                </button>
+                <div className="row-actions">
+                  <div className="seg-tabs">
+                    <button
+                      type="button"
+                      className={stockMode === "adjust" ? "active" : ""}
+                      onClick={() => setStockMode("adjust")}
+                    >
+                      Tambah / Kurang (+/-)
+                    </button>
+                    <button
+                      type="button"
+                      className={stockMode === "opname" ? "active" : ""}
+                      onClick={() => setStockMode("opname")}
+                    >
+                      Opname Fisik
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    className="sm"
+                    onClick={() => setTab("Scan Nota AI")}
+                  >
+                    <IconScan size={14} /> Nota AI (Pro)
+                  </button>
+                </div>
               </div>
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const form = e.currentTarget;
-                  const f = new FormData(form);
-                  if (
-                    await execute({
-                      action: "stock",
-                      productId: Number(f.get("productId")),
-                      quantity: Number(f.get("quantity")),
-                      reason: f.get("reason"),
-                    })
-                  ) {
-                    form.reset();
-                  }
-                }}
-              >
-                <div className="form-grid">
-                  <label>
-                    Produk
-                    <select name="productId">
-                      {state.products
-                        .filter((p) => p.track_stock)
-                        .map((p) => (
+
+              {stockMode === "adjust" ? (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const form = e.currentTarget;
+                    const f = new FormData(form);
+                    if (
+                      await execute({
+                        action: "stock",
+                        productId: Number(f.get("productId")),
+                        quantity: Number(f.get("quantity")),
+                        reason: f.get("reason"),
+                      })
+                    ) {
+                      form.reset();
+                    }
+                  }}
+                >
+                  <div className="form-grid">
+                    <label>
+                      Produk
+                      <select
+                        name="productId"
+                        value={activeStockProdId}
+                        onChange={(e) =>
+                          setSelectedStockProductId(Number(e.target.value))
+                        }
+                      >
+                        {trackedProducts.map((p) => (
                           <option key={p.id} value={p.id}>
                             {p.name} · {p.stock} {p.unit || "unit"}
                           </option>
                         ))}
-                    </select>
-                  </label>
-                  <label>
-                    Perubahan jumlah
-                    <input name="quantity" type="number" required defaultValue={1} />
-                  </label>
-                  <label>
-                    Alasan
-                    <input name="reason" required placeholder="Pembelian manual / opname" />
-                  </label>
-                </div>
-                <button className="primary">Simpan Pergerakan Stok</button>
-              </form>
+                      </select>
+                    </label>
+                    <label>
+                      Perubahan jumlah
+                      <input
+                        name="quantity"
+                        type="number"
+                        required
+                        defaultValue={1}
+                      />
+                    </label>
+                    <label>
+                      Alasan
+                      <input
+                        name="reason"
+                        required
+                        placeholder="Pembelian manual / koreksi"
+                      />
+                    </label>
+                  </div>
+                  <button className="primary">Simpan Pergerakan Stok</button>
+                </form>
+              ) : (
+                <form
+                  key={activeStockProdId}
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const form = e.currentTarget;
+                    const f = new FormData(form);
+                    if (
+                      await execute(
+                        {
+                          action: "stock_set",
+                          productId: Number(f.get("productId")),
+                          targetStock: Number(f.get("targetStock")),
+                          reason: f.get("reason"),
+                        },
+                        "Hasil opname stok fisik berhasil diterapkan!",
+                      )
+                    ) {
+                      form.reset();
+                    }
+                  }}
+                >
+                  <div className="form-grid">
+                    <label>
+                      Produk
+                      <select
+                        name="productId"
+                        value={activeStockProdId}
+                        onChange={(e) =>
+                          setSelectedStockProductId(Number(e.target.value))
+                        }
+                      >
+                        {trackedProducts.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} · sistem {p.stock} {p.unit || "unit"}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Jumlah stok fisik sekarang
+                      <input
+                        name="targetStock"
+                        type="number"
+                        min={0}
+                        required
+                        defaultValue={
+                          trackedProducts.find(
+                            (p) => p.id === activeStockProdId,
+                          )?.stock ?? 0
+                        }
+                      />
+                    </label>
+                    <label>
+                      Catatan opname
+                      <input
+                        name="reason"
+                        defaultValue="Opname stok fisik"
+                        required
+                      />
+                    </label>
+                  </div>
+                  <button className="primary">Terapkan Hasil Opname</button>
+                </form>
+              )}
             </section>
 
             <section className="panel">
@@ -494,13 +748,18 @@ export default function PosWorkspace({
                     {state.stockMovements.map((m) => (
                       <tr key={m.id}>
                         <td style={{ fontSize: 12 }}>
-                          {new Date(m.created_at).toLocaleString("id-ID")}
+                          {new Date(m.created_at).toLocaleString("id-ID", {
+                            timeZone: "Asia/Jakarta",
+                          })}
                         </td>
                         <td>{m.product_name || `#${m.product_id}`}</td>
                         <td
                           className="tabular"
                           style={{
-                            color: m.quantity > 0 ? "var(--green)" : "var(--red)",
+                            color:
+                              m.quantity > 0
+                                ? "var(--green-ink)"
+                                : "var(--red)",
                             fontWeight: 600,
                           }}
                         >
@@ -546,6 +805,8 @@ export default function PosWorkspace({
           <History
             sales={state.sales}
             businessName={state.settings.name}
+            initialSelectedSaleId={historyFocusSaleId}
+            onClearInitialSelected={() => setHistoryFocusSaleId(null)}
             execute={execute}
           />
         )}
@@ -650,7 +911,13 @@ export default function PosWorkspace({
             platform={state.platform}
             requests={state.subscriptionRequests}
             initialSelectedPlan={billingTarget}
-            onSelectBasic={() => execute({ action: "select_plan", plan: "basic" })}
+            onRefreshStatus={async () => {
+              await load();
+              await onUserRefresh();
+            }}
+            onSelectBasic={() =>
+              execute({ action: "select_plan", plan: "basic" })
+            }
             onSubmitUpgrade={(payload) =>
               execute({ action: "subscription_request", ...payload })
             }
@@ -679,7 +946,11 @@ export default function PosWorkspace({
               <div className="form-grid-2">
                 <label>
                   Nama usaha
-                  <input name="name" defaultValue={state.settings.name} required />
+                  <input
+                    name="name"
+                    defaultValue={state.settings.name}
+                    required
+                  />
                 </label>
                 <label>
                   Jenis usaha
@@ -694,8 +965,9 @@ export default function PosWorkspace({
               <button className="primary">Simpan Pengaturan</button>
             </form>
             <p className="fine">
-              Jenis usaha menyesuaikan panduan belanja &amp; rekomendasi insight di Dashboard.
-              ID Ruang Usaha Anda: <span className="mono">#{state.settings.businessId}</span>
+              Jenis usaha menyesuaikan panduan belanja &amp; rekomendasi insight
+              di Dashboard. ID Ruang Usaha Anda:{" "}
+              <span className="mono">#{state.settings.businessId}</span>
             </p>
           </section>
         )}

@@ -229,3 +229,80 @@ export const IconMessage = (p: IconProps) => (
     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
   </Base>
 );
+
+export const IconSun = (p: IconProps) => (
+  <Base {...p}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2" />
+    <path d="M12 20v2" />
+    <path d="m4.93 4.93 1.41 1.41" />
+    <path d="m17.66 17.66 1.41 1.41" />
+    <path d="M2 12h2" />
+    <path d="M20 12h2" />
+    <path d="m6.34 17.66-1.41 1.41" />
+    <path d="m19.07 4.93-1.41 1.41" />
+  </Base>
+);
+
+export const IconMoon = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+  </Base>
+);
+
+export const IconPrinter = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+    <path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6" />
+    <rect x="6" y="14" width="12" height="8" rx="1" />
+  </Base>
+);
+
+export const IconRefresh = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+    <path d="M21 3v5h-5" />
+    <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+    <path d="M8 16H3v5" />
+  </Base>
+);
+
+export function LabaLogo({
+  width = 104,
+  height = 25,
+}: {
+  width?: number;
+  height?: number;
+}) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 270 64"
+      width={width}
+      height={height}
+      role="img"
+      aria-label="LABA"
+      style={{ display: "block" }}
+    >
+      <path
+        fill="var(--brand, #6f8fff)"
+        d="M9 9h13v31a7 7 0 0 0 7 7h12V32H31l16-18 16 18H53v16a11 11 0 0 1-11 11H23A14 14 0 0 1 9 45Z"
+      />
+      <g fill="var(--text, #eef3ff)">
+        <path d="M86 15h9v34h22v9H86Z" />
+        <path
+          fillRule="evenodd"
+          d="m145 14 19 44h-10l-4-10h-17l-4 10h-10l19-44Zm-9 26h11l-5.5-14Z"
+        />
+        <path
+          fillRule="evenodd"
+          d="M172 15h19c19 0 20 20 9 22 15 4 9 21-4 21h-24Zm9 8v10h10c8 0 8-10 0-10Zm0 18v9h13c8 0 8-9 0-9Z"
+        />
+        <path
+          fillRule="evenodd"
+          d="m245 14 19 44h-10l-4-10h-17l-4 10h-10l19-44Zm-9 26h11l-5.5-14Z"
+        />
+      </g>
+    </svg>
+  );
+}

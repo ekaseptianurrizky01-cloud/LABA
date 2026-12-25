@@ -1,4 +1,9 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  randomBytes,
+  scryptSync,
+  timingSafeEqual,
+} from "node:crypto";
 import type { UserRole, PlanId } from "../domain/plans.ts";
 
 export const SESSION_COOKIE_NAME = "laba_session";
@@ -37,7 +42,11 @@ export function verifyPassword(password: string, stored: string): boolean {
   return timingSafeEqual(expected, actual);
 }
 
-export function createSessionToken(): { raw: string; hash: string; expiresAt: string } {
+export function createSessionToken(): {
+  raw: string;
+  hash: string;
+  expiresAt: string;
+} {
   const raw = randomBytes(32).toString("base64url");
   const hash = hashToken(raw);
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
@@ -56,17 +65,24 @@ export function safeSecretEqual(a: string, b: string): boolean {
 }
 
 export function normalizeUsername(value: unknown): string {
-  const cleaned = String(value || "").trim().toLowerCase();
+  const cleaned = String(value || "")
+    .trim()
+    .toLowerCase();
   if (!cleaned || cleaned.length < 3 || cleaned.length > 80) {
     throw Error("Username atau email harus 3–80 karakter");
   }
   if (!/^[a-z0-9._@+-]+$/.test(cleaned)) {
-    throw Error("Username/email hanya boleh huruf, angka, titik, @, _, +, atau -");
+    throw Error(
+      "Username/email hanya boleh huruf, angka, titik, @, _, +, atau -",
+    );
   }
   return cleaned;
 }
 
-export function readCookieFromHeader(cookieHeader: string | null, name: string): string | null {
+export function readCookieFromHeader(
+  cookieHeader: string | null,
+  name: string,
+): string | null {
   if (!cookieHeader) return null;
   for (const part of cookieHeader.split(";")) {
     const idx = part.indexOf("=");
@@ -87,7 +103,11 @@ export function isHttpsRequest(request: Request): boolean {
   }
 }
 
-export function buildSessionCookieHeader(token: string, request: Request, maxAgeSeconds = 60 * 60 * 24 * 14): string {
+export function buildSessionCookieHeader(
+  token: string,
+  request: Request,
+  maxAgeSeconds = 60 * 60 * 24 * 14,
+): string {
   const parts = [
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
     "Path=/",
@@ -116,7 +136,9 @@ export function verifySameOrigin(request: Request): boolean {
   if (!origin) return true;
   try {
     const originHost = new URL(origin).host;
-    const reqHost = request.headers.get("x-forwarded-host") || request.headers.get("host");
+    const rawHost =
+      request.headers.get("x-forwarded-host") || request.headers.get("host");
+    const reqHost = rawHost ? rawHost.split(",")[0].trim() : "";
     return !reqHost || originHost === reqHost;
   } catch {
     return false;

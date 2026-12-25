@@ -1,14 +1,26 @@
 "use client";
 
 import { useState } from "react";
-import { buildSaweriaUrl, PLAN_DEFINITIONS, type PlanId } from "../domain/plans";
+import {
+  buildSaweriaUrl,
+  PLAN_DEFINITIONS,
+  type PlanId,
+} from "../domain/plans";
 import {
   money,
   shortDate,
   type PlatformConfigDTO,
   type SubscriptionRequest,
 } from "../types";
-import { IconCheck, IconCopy, IconExternal, IconLogOut } from "./Icons";
+import {
+  IconCheck,
+  IconCopy,
+  IconExternal,
+  IconLogOut,
+  IconRefresh,
+} from "./Icons";
+import ThemeToggle from "./ThemeToggle";
+import { LabaLogo } from "./Icons";
 
 export default function PlanPicker({
   mode,
@@ -19,6 +31,7 @@ export default function PlanPicker({
   requests,
   onSelectBasic,
   onSubmitUpgrade,
+  onRefreshStatus,
   onLogout,
   initialSelectedPlan,
 }: {
@@ -36,6 +49,7 @@ export default function PlanPicker({
     saweriaReference: string;
     note: string;
   }) => Promise<boolean>;
+  onRefreshStatus?: () => Promise<void>;
   onLogout?: () => void;
   initialSelectedPlan?: "pro" | "business" | null;
 }) {
@@ -43,6 +57,7 @@ export default function PlanPicker({
     initialSelectedPlan ?? null,
   );
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [formError, setFormError] = useState("");
@@ -65,7 +80,10 @@ export default function PlanPicker({
     },
   ];
 
-  const activePayingDef = payingPlan ? plans.find((p) => p.id === payingPlan) : null;
+  const pendingReq = requests.find((r) => r.status === "pending");
+  const activePayingDef = payingPlan
+    ? plans.find((p) => p.id === payingPlan)
+    : null;
   const saweriaHref = payingPlan
     ? buildSaweriaUrl(
         payingPlan === "business"
@@ -79,11 +97,12 @@ export default function PlanPicker({
     <>
       {mode === "onboarding" && (
         <div className="plan-topbar">
-          <img src="/logo.svg" alt="LABA" width="112" height="27" />
+          <LabaLogo width={112} height={27} />
           <div className="row-actions">
             <span className="muted">
               Usaha: <b>{businessName}</b> ({username})
             </span>
+            <ThemeToggle compact />
             {onLogout && (
               <button className="sm ghost" onClick={onLogout}>
                 <IconLogOut size={15} /> Keluar
@@ -98,10 +117,42 @@ export default function PlanPicker({
           <p className="eyebrow">Langkah 2 dari 2 · Pilih Paket</p>
           <h1>Pilih menu POS yang sesuai dengan usaha Anda</h1>
           <p className="muted">
-            Mulai dari <b>Basic (Gratis)</b> untuk kasir &amp; stok harian, atau pilih{" "}
-            <b>Pro / Business</b> melalui tautan <b>Saweria</b> untuk membuka fitur baca
-            foto nota AI otomatis, laporan laba kotor lengkap, dan multi-outlet.
+            Mulai dari <b>Basic (Gratis)</b> untuk kasir &amp; stok harian, atau
+            pilih <b>Pro / Business</b> melalui tautan <b>Saweria</b> untuk
+            membuka fitur baca foto nota AI otomatis, laporan laba kotor
+            lengkap, dan multi-outlet.
           </p>
+        </div>
+      )}
+
+      {pendingReq && (
+        <div className="notification warn" style={{ marginBottom: 18 }}>
+          <span>
+            Pengajuan paket{" "}
+            <b style={{ textTransform: "uppercase" }}>
+              {pendingReq.requested_plan}
+            </b>{" "}
+            ({money(pendingReq.amount)}) dari <b>{pendingReq.saweria_sender}</b>{" "}
+            menunggu verifikasi Admin Commander.
+          </span>
+          {onRefreshStatus && (
+            <button
+              type="button"
+              className="sm"
+              disabled={refreshing}
+              onClick={async () => {
+                setRefreshing(true);
+                try {
+                  await onRefreshStatus();
+                } finally {
+                  setRefreshing(false);
+                }
+              }}
+            >
+              <IconRefresh size={14} />{" "}
+              {refreshing ? "Memeriksa…" : "Periksa Status"}
+            </button>
+          )}
         </div>
       )}
 
@@ -117,14 +168,19 @@ export default function PlanPicker({
               <div className="plan-card-head">
                 <div>
                   <h3>{plan.name}</h3>
-                  <p className="muted" style={{ margin: "4px 0 0", fontSize: 12 }}>
+                  <p
+                    className="muted"
+                    style={{ margin: "4px 0 0", fontSize: 12 }}
+                  >
                     {plan.tagline}
                   </p>
                 </div>
                 {plan.badge && !isCurrent && (
                   <span className="badge badge-pro">{plan.badge}</span>
                 )}
-                {isCurrent && <span className="badge badge-business">Aktif</span>}
+                {isCurrent && (
+                  <span className="badge badge-business">Aktif</span>
+                )}
               </div>
 
               <div className="plan-price">
@@ -188,7 +244,7 @@ export default function PlanPicker({
       {payingPlan && activePayingDef && (
         <section
           className="panel"
-          style={{ marginTop: 22, borderColor: "var(--accent)" }}
+          style={{ marginTop: 22, borderColor: "var(--green)" }}
         >
           <div className="section-head">
             <div>
@@ -203,21 +259,18 @@ export default function PlanPicker({
           </div>
 
           <div className="grid-2" style={{ marginTop: 14 }}>
-            <div
-              style={{
-                padding: 18,
-                borderRadius: "var(--radius-md)",
-                background: "#141414",
-                border: "1px solid var(--border)",
-              }}
-            >
+            <div className="plan-pay-box">
               <span className="eyebrow">Langkah 1 · Bayar via Saweria</span>
-              <div className="plan-price" style={{ fontSize: 24, marginTop: 8 }}>
+              <div
+                className="plan-price"
+                style={{ fontSize: 24, marginTop: 8 }}
+              >
                 {money(activePayingDef.priceMonthly)}
                 <span> / 30 hari</span>
               </div>
               <p className="muted" style={{ fontSize: 12 }}>
-                Cantumkan username berikut pada kolom pesan Saweria agar cepat terdeteksi:
+                Cantumkan username berikut pada kolom pesan Saweria agar cepat
+                terdeteksi:
               </p>
               <div
                 style={{
@@ -225,7 +278,7 @@ export default function PlanPicker({
                   justifyContent: "space-between",
                   alignItems: "center",
                   padding: "8px 12px",
-                  background: "var(--surface)",
+                  background: "var(--bg-elev)",
                   border: "1px solid var(--border-strong)",
                   borderRadius: "var(--radius-sm)",
                   marginBottom: 14,
@@ -254,7 +307,8 @@ export default function PlanPicker({
                   className="btn-primary full-btn"
                   id="link-saweria-pay"
                 >
-                  Buka Saweria ({activePayingDef.name}) <IconExternal size={15} />
+                  Buka Saweria ({activePayingDef.name}){" "}
+                  <IconExternal size={15} />
                 </a>
               ) : (
                 <p className="fine">
@@ -268,22 +322,17 @@ export default function PlanPicker({
               )}
             </div>
 
-            <div
-              style={{
-                padding: 18,
-                borderRadius: "var(--radius-md)",
-                background: "#141414",
-                border: "1px solid var(--border)",
-              }}
-            >
-              <span className="eyebrow">Langkah 2 · Konfirmasi ke Admin Commander</span>
+            <div className="plan-pay-box">
+              <span className="eyebrow">
+                Langkah 2 · Konfirmasi ke Admin Commander
+              </span>
               {submitted ? (
                 <div style={{ marginTop: 12 }}>
                   <div className="notification success">
                     <div>
-                      <b>Konfirmasi terkirim!</b> Permintaan upgrade Anda sudah masuk ke
-                      antrian Admin Commander. Begitu diverifikasi, semua menu{" "}
-                      {activePayingDef.name} langsung aktif otomatis.
+                      <b>Konfirmasi terkirim!</b> Permintaan upgrade Anda sudah
+                      masuk ke antrian Admin Commander. Begitu diverifikasi,
+                      semua menu {activePayingDef.name} langsung aktif otomatis.
                     </div>
                   </div>
                   {mode === "onboarding" && (
@@ -299,6 +348,7 @@ export default function PlanPicker({
                 </div>
               ) : (
                 <form
+                  key={payingPlan}
                   style={{ marginTop: 12 }}
                   onSubmit={async (e) => {
                     e.preventDefault();
@@ -308,13 +358,18 @@ export default function PlanPicker({
                     try {
                       const ok = await onSubmitUpgrade({
                         requestedPlan: payingPlan,
-                        amount: Number(f.get("amount")) || activePayingDef.priceMonthly,
+                        amount:
+                          Number(f.get("amount")) ||
+                          activePayingDef.priceMonthly,
                         saweriaSender: String(f.get("sender") || ""),
                         saweriaReference: String(f.get("reference") || ""),
                         note: String(f.get("note") || ""),
                       });
                       if (ok) setSubmitted(true);
-                      else setFormError("Gagal mengirim konfirmasi. Periksa kembali isian Anda.");
+                      else
+                        setFormError(
+                          "Gagal mengirim konfirmasi. Periksa kembali isian Anda.",
+                        );
                     } finally {
                       setBusy(false);
                     }
@@ -358,7 +413,9 @@ export default function PlanPicker({
                     />
                   </label>
                   <button className="success full-btn" disabled={busy}>
-                    {busy ? "Mengirim konfirmasi…" : "Saya Sudah Bayar — Ajukan Aktivasi"}
+                    {busy
+                      ? "Mengirim konfirmasi…"
+                      : "Saya Sudah Bayar — Ajukan Aktivasi"}
                   </button>
                 </form>
               )}
@@ -405,7 +462,9 @@ export default function PlanPicker({
                     </td>
                     <td>
                       {r.saweria_sender}
-                      {r.saweria_reference && <small>{r.saweria_reference}</small>}
+                      {r.saweria_reference && (
+                        <small>{r.saweria_reference}</small>
+                      )}
                     </td>
                     <td className="tabular">{money(r.amount)}</td>
                     <td>
@@ -436,5 +495,9 @@ export default function PlanPicker({
     </>
   );
 
-  return mode === "onboarding" ? <main className="plan-page">{content}</main> : content;
+  return mode === "onboarding" ? (
+    <main className="plan-page">{content}</main>
+  ) : (
+    content
+  );
 }

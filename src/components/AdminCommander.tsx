@@ -19,7 +19,9 @@ import {
   IconShield,
   IconStore,
   IconUsers,
+  LabaLogo,
 } from "./Icons";
+import ThemeToggle from "./ThemeToggle";
 
 type AdminTab =
   | "Ringkasan"
@@ -38,12 +40,36 @@ export default function AdminCommander({
 }) {
   const [data, setData] = useState<AdminDashboardData | null>(null);
   const [tab, setTab] = useState<AdminTab>("Ringkasan");
-  const [message, setMessage] = useState<{ text: string; type: "info" | "success" | "error" } | null>(null);
+  const [message, setMessage] = useState<{
+    text: string;
+    type: "info" | "success" | "error";
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [bizSearch, setBizSearch] = useState("");
-  const [editingBiz, setEditingBiz] = useState<AdminDashboardData["businesses"][0] | null>(null);
+  const [reqFilter, setReqFilter] = useState<
+    "all" | "pending" | "approved" | "rejected"
+  >("all");
+  const [ticketFilter, setTicketFilter] = useState<"all" | "open" | "resolved">(
+    "all",
+  );
+  const [editingBiz, setEditingBiz] = useState<
+    AdminDashboardData["businesses"][0] | null
+  >(null);
+  const [editPlan, setEditPlan] = useState<PlanId>("basic");
+  const [editQuota, setEditQuota] = useState<number>(0);
+  const [editAddDays, setEditAddDays] = useState<number>(0);
+  const [rejectingReq, setRejectingReq] = useState<
+    AdminDashboardData["requests"][0] | null
+  >(null);
+  const [rejectNote, setRejectNote] = useState(
+    "Mutasi Saweria belum ditemukan",
+  );
   const [inspectState, setInspectState] = useState<State | null>(null);
   const [inspectName, setInspectName] = useState("");
+  const [inspectSearch, setInspectSearch] = useState("");
+  const [confirmRefundSaleId, setConfirmRefundSaleId] = useState<number | null>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
 
   async function load() {
@@ -66,7 +92,10 @@ export default function AdminCommander({
     load();
   }, []);
 
-  async function exec(payload: Record<string, unknown>, successText = "Perubahan admin tersimpan.") {
+  async function exec(
+    payload: Record<string, unknown>,
+    successText = "Perubahan admin tersimpan.",
+  ) {
     setBusy(true);
     try {
       const r = await fetch("/api/admin", {
@@ -91,9 +120,48 @@ export default function AdminCommander({
     }
   }
 
+  function startEditBusiness(b: AdminDashboardData["businesses"][0]) {
+    setEditingBiz(b);
+    setEditPlan(b.plan);
+    setEditQuota(b.ocr_quota);
+    setEditAddDays(0);
+  }
+
+  function handlePlanSelectChange(nextPlan: PlanId) {
+    setEditPlan(nextPlan);
+    if (!data) return;
+    if (nextPlan === "pro") {
+      setEditQuota(data.platformConfig.pro_ocr_quota);
+      if (
+        editingBiz?.plan === "basic" &&
+        !editingBiz.plan_expires_at &&
+        editAddDays === 0
+      ) {
+        setEditAddDays(30);
+      }
+    } else if (nextPlan === "business") {
+      setEditQuota(data.platformConfig.business_ocr_quota);
+      if (
+        editingBiz?.plan === "basic" &&
+        !editingBiz.plan_expires_at &&
+        editAddDays === 0
+      ) {
+        setEditAddDays(30);
+      }
+    } else {
+      setEditQuota(0);
+      setEditAddDays(0);
+    }
+  }
+
   async function openInspect(biz: AdminDashboardData["businesses"][0]) {
     setInspectName(biz.name);
-    const json = await exec({ action: "inspect_business", businessId: biz.id }, "");
+    setInspectSearch("");
+    setConfirmRefundSaleId(null);
+    const json = await exec(
+      { action: "inspect_business", businessId: biz.id },
+      "",
+    );
     if (json?.result?.state) setInspectState(json.result.state);
   }
 
@@ -128,6 +196,18 @@ export default function AdminCommander({
       .includes(bizSearch.toLowerCase()),
   );
 
+  const filteredRequests = data.requests.filter(
+    (r) => reqFilter === "all" || r.status === reqFilter,
+  );
+
+  const filteredTickets = data.tickets.filter((t) =>
+    ticketFilter === "all"
+      ? true
+      : ticketFilter === "open"
+        ? t.status !== "resolved"
+        : t.status === "resolved",
+  );
+
   const navItems: { id: AdminTab; icon: React.ReactNode; badge?: number }[] = [
     { id: "Ringkasan", icon: <IconDashboard size={17} /> },
     {
@@ -149,11 +229,14 @@ export default function AdminCommander({
     <div className="shell">
       <aside className="sidebar">
         <div className="sidebar-logo">
-          <img src="/logo.svg" alt="LABA" width="106" height="25" />
+          <LabaLogo width={106} height={25} />
           <span className="badge badge-business">ADMIN</span>
         </div>
 
-        <div className="business-card" style={{ borderColor: "var(--border-strong)" }}>
+        <div
+          className="business-card"
+          style={{ borderColor: "var(--border-strong)" }}
+        >
           <strong>Command Center</strong>
           <div className="business-meta">
             <span className="muted" style={{ fontSize: 11 }}>
@@ -178,18 +261,26 @@ export default function AdminCommander({
                 {item.icon}
                 {item.id}
               </span>
-              {item.badge ? <span className="badge badge-warn">{item.badge}</span> : null}
+              {item.badge ? (
+                <span className="badge badge-warn">{item.badge}</span>
+              ) : null}
             </button>
           ))}
         </nav>
 
         <div className="sidebar-footer">
+          <ThemeToggle compact />
           <div className="user-row">
             <div>
               <strong>{user.displayName}</strong>
               <small className="mono">{user.username}</small>
             </div>
-            <button type="button" className="sm ghost" onClick={onLogout} title="Keluar">
+            <button
+              type="button"
+              className="sm ghost"
+              onClick={onLogout}
+              title="Keluar"
+            >
               <IconLogOut size={16} />
             </button>
           </div>
@@ -204,7 +295,10 @@ export default function AdminCommander({
           </div>
           <div className="head-right">
             <span className="badge badge-pro">
-              AI OCR: {data.system.geminiConfigured ? data.system.geminiKeyHint : "Belum dipasang"}
+              AI OCR:{" "}
+              {data.system.geminiConfigured
+                ? data.system.geminiKeyHint
+                : "Belum dipasang"}
             </span>
             <button type="button" className="sm" onClick={load}>
               Muat ulang
@@ -215,7 +309,11 @@ export default function AdminCommander({
         {message && (
           <div className={`notification ${message.type}`} role="status">
             <span>{message.text}</span>
-            <button type="button" className="sm ghost" onClick={() => setMessage(null)}>
+            <button
+              type="button"
+              className="sm ghost"
+              onClick={() => setMessage(null)}
+            >
               ×
             </button>
           </div>
@@ -228,7 +326,8 @@ export default function AdminCommander({
                 <span>Total usaha terdaftar</span>
                 <b>{data.summary.totalBusinesses}</b>
                 <small>
-                  {data.summary.basicBusinesses} Basic · {data.summary.proBusinesses} Pro ·{" "}
+                  {data.summary.basicBusinesses} Basic ·{" "}
+                  {data.summary.proBusinesses} Pro ·{" "}
                   {data.summary.businessTierCount} Business
                 </small>
               </article>
@@ -261,8 +360,11 @@ export default function AdminCommander({
                     Lihat semua →
                   </button>
                 </div>
-                {data.requests.filter((r) => r.status === "pending").length === 0 ? (
-                  <p className="muted">Tidak ada pengajuan upgrade yang menunggu verifikasi.</p>
+                {data.requests.filter((r) => r.status === "pending").length ===
+                0 ? (
+                  <p className="muted">
+                    Tidak ada pengajuan upgrade yang menunggu verifikasi.
+                  </p>
                 ) : (
                   data.requests
                     .filter((r) => r.status === "pending")
@@ -271,11 +373,15 @@ export default function AdminCommander({
                       <div className="cart-line" key={req.id}>
                         <div>
                           <b>{req.business_name}</b>{" "}
-                          <span className="badge badge-pro" style={{ textTransform: "uppercase" }}>
+                          <span
+                            className="badge badge-pro"
+                            style={{ textTransform: "uppercase" }}
+                          >
                             → {req.requested_plan}
                           </span>
                           <small>
-                            {req.saweria_sender} · {money(req.amount)} · {req.username}
+                            {req.saweria_sender} · {money(req.amount)} ·{" "}
+                            {req.username}
                           </small>
                         </div>
                         <button
@@ -309,14 +415,18 @@ export default function AdminCommander({
                 </div>
                 <div className="cart-line">
                   <span className="muted">Gemini OCR Key</span>
-                  <span className={`badge ${data.system.geminiConfigured ? "badge-pro" : "badge-warn"} mono`}>
+                  <span
+                    className={`badge ${data.system.geminiConfigured ? "badge-pro" : "badge-warn"} mono`}
+                  >
                     {data.system.geminiKeyHint}
                   </span>
                 </div>
                 <div className="cart-line">
-                  <span className="muted">Gemini Chatbot Key</span>
-                  <span className={`badge ${data.system.chatConfigured ? "badge-pro" : "badge-warn"} mono`}>
-                    {data.system.chatKeyHint || "Belum dipasang"}
+                  <span className="muted">Asisten Tanya LABA</span>
+                  <span
+                    className={`badge ${data.system.chatConfigured ? "badge-pro" : "badge-business"} mono`}
+                  >
+                    {data.system.chatKeyHint}
                   </span>
                 </div>
                 <div className="cart-line">
@@ -327,13 +437,17 @@ export default function AdminCommander({
                 </div>
                 <div className="cart-line">
                   <span className="muted">Webhook Saweria</span>
-                  <span className={`badge ${data.system.webhookConfigured ? "badge-pro" : "badge-warn"}`}>
+                  <span
+                    className={`badge ${data.system.webhookConfigured ? "badge-pro" : "badge-warn"}`}
+                  >
                     {data.system.webhookConfigured ? "Aktif" : "Manual (Admin)"}
                   </span>
                 </div>
                 <p className="fine">
                   Link Saweria Pro aktif:{" "}
-                  <span className="mono">{data.platformConfig.saweria_pro_url}</span>
+                  <span className="mono">
+                    {data.platformConfig.saweria_pro_url}
+                  </span>
                 </p>
               </section>
             </div>
@@ -342,7 +456,28 @@ export default function AdminCommander({
 
         {tab === "Verifikasi Saweria" && (
           <section className="panel">
-            <h2>Daftar Pengajuan Langganan Saweria ({data.requests.length})</h2>
+            <div className="section-head" style={{ flexWrap: "wrap" }}>
+              <h2>
+                Daftar Pengajuan Langganan Saweria ({filteredRequests.length})
+              </h2>
+              <div className="seg-tabs">
+                {[
+                  ["all", "Semua"],
+                  ["pending", "Menunggu"],
+                  ["approved", "Disetujui"],
+                  ["rejected", "Ditolak"],
+                ].map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className={reqFilter === k ? "active" : ""}
+                    onClick={() => setReqFilter(k as typeof reqFilter)}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="table-wrap">
               <table>
                 <thead>
@@ -357,7 +492,7 @@ export default function AdminCommander({
                   </tr>
                 </thead>
                 <tbody>
-                  {data.requests.map((req) => (
+                  {filteredRequests.map((req) => (
                     <tr key={req.id}>
                       <td>{shortDate(req.created_at)}</td>
                       <td>
@@ -365,13 +500,20 @@ export default function AdminCommander({
                         <small className="mono">{req.username}</small>
                       </td>
                       <td>
-                        <span className="badge badge-business" style={{ textTransform: "uppercase" }}>
+                        <span
+                          className="badge badge-business"
+                          style={{ textTransform: "uppercase" }}
+                        >
                           {req.requested_plan}
                         </span>
                       </td>
                       <td>
                         {req.saweria_sender}
-                        <small>{req.saweria_reference || req.note || "Tanpa kode ref"}</small>
+                        <small>
+                          {req.saweria_reference ||
+                            req.note ||
+                            "Tanpa kode ref"}
+                        </small>
                       </td>
                       <td className="tabular">{money(req.amount)}</td>
                       <td>
@@ -417,17 +559,8 @@ export default function AdminCommander({
                               className="sm danger"
                               disabled={busy}
                               onClick={() => {
-                                const note = prompt("Alasan penolakan:", "Mutasi Saweria belum ditemukan");
-                                if (note === null) return;
-                                exec(
-                                  {
-                                    action: "resolve_subscription",
-                                    requestId: req.id,
-                                    decision: "reject",
-                                    adminNote: note,
-                                  },
-                                  "Pengajuan ditolak.",
-                                );
+                                setRejectingReq(req);
+                                setRejectNote("Mutasi Saweria belum ditemukan");
                               }}
                             >
                               Tolak
@@ -442,9 +575,9 @@ export default function AdminCommander({
                 </tbody>
               </table>
             </div>
-            {!data.requests.length && (
+            {!filteredRequests.length && (
               <p className="muted" style={{ marginTop: 12 }}>
-                Belum ada pengajuan upgrade dari pelanggan.
+                Belum ada pengajuan upgrade pada filter ini.
               </p>
             )}
           </section>
@@ -499,7 +632,9 @@ export default function AdminCommander({
                           {b.plan}
                         </span>
                         <small>
-                          {b.plan === "basic" ? "Gratis" : `s/d ${shortDate(b.plan_expires_at)}`}
+                          {b.plan === "basic"
+                            ? "Gratis"
+                            : `s/d ${shortDate(b.plan_expires_at)}`}
                         </small>
                       </td>
                       <td className="tabular">
@@ -508,15 +643,23 @@ export default function AdminCommander({
                       <td className="tabular">
                         {b.product_count} item · {b.sale_count} trx
                       </td>
-                      <td className="tabular">{money(Number(b.total_revenue || 0))}</td>
+                      <td className="tabular">
+                        {money(Number(b.total_revenue || 0))}
+                      </td>
                       <td>
-                        <span className={`badge ${b.is_active ? "badge-pro" : "badge-danger"}`}>
+                        <span
+                          className={`badge ${b.is_active ? "badge-pro" : "badge-danger"}`}
+                        >
                           {b.is_active ? "Aktif" : "Nonaktif"}
                         </span>
                       </td>
                       <td>
                         <div className="row-actions">
-                          <button type="button" className="sm" onClick={() => setEditingBiz(b)}>
+                          <button
+                            type="button"
+                            className="sm"
+                            onClick={() => startEditBusiness(b)}
+                          >
                             Kelola
                           </button>
                           <button
@@ -535,7 +678,8 @@ export default function AdminCommander({
             </div>
             {!filteredBiz.length && (
               <p className="muted" style={{ marginTop: 12 }}>
-                Belum ada pelanggan terdaftar. Customer baru yang mendaftar akan otomatis muncul di sini.
+                Belum ada pelanggan terdaftar. Customer baru yang mendaftar akan
+                otomatis muncul di sini.
               </p>
             )}
           </section>
@@ -543,14 +687,41 @@ export default function AdminCommander({
 
         {tab === "Tiket Bantuan" && (
           <section className="panel">
-            <h2>Kotak Masuk Bantuan Pelanggan ({data.tickets.length})</h2>
-            {!data.tickets.length && <p className="muted">Belum ada tiket bantuan.</p>}
-            {data.tickets.map((t) => (
+            <div className="section-head" style={{ flexWrap: "wrap" }}>
+              <h2>Kotak Masuk Bantuan Pelanggan ({filteredTickets.length})</h2>
+              <div className="seg-tabs">
+                {[
+                  ["all", "Semua"],
+                  ["open", "Terbuka"],
+                  ["resolved", "Selesai"],
+                ].map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className={ticketFilter === k ? "active" : ""}
+                    onClick={() => setTicketFilter(k as typeof ticketFilter)}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {!filteredTickets.length && (
+              <p className="muted">Belum ada tiket bantuan pada filter ini.</p>
+            )}
+            {filteredTickets.map((t) => (
               <div className="insight-item" key={t.id}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    gap: 10,
+                  }}
+                >
                   <div>
                     <strong>
-                      {t.subject} — <span className="muted">{t.business_name}</span>
+                      {t.subject} —{" "}
+                      <span className="muted">{t.business_name}</span>
                     </strong>
                     <small className="mono">
                       {t.username} · {shortDate(t.created_at)}
@@ -565,17 +736,21 @@ export default function AdminCommander({
                           : "badge-warn"
                     }`}
                   >
-                    {t.status}
+                    {t.status === "resolved"
+                      ? "Selesai"
+                      : t.status === "in_progress"
+                        ? "Diproses"
+                        : "Terbuka"}
                   </span>
                 </div>
                 <p style={{ marginTop: 8 }}>{t.message}</p>
                 {t.admin_reply && (
-                  <p style={{ marginTop: 8, color: "var(--green)" }}>
+                  <p style={{ marginTop: 8, color: "var(--green-ink)" }}>
                     <b>Balasan terakhir:</b> {t.admin_reply}
                   </p>
                 )}
                 <form
-                  style={{ marginTop: 10, display: "grid", gridTemplateColumns: "1fr 140px auto", gap: 8 }}
+                  className="ticket-reply-form"
                   onSubmit={async (e) => {
                     e.preventDefault();
                     const f = new FormData(e.currentTarget);
@@ -590,8 +765,16 @@ export default function AdminCommander({
                     );
                   }}
                 >
-                  <input name="reply" required defaultValue={t.admin_reply} placeholder="Tulis balasan untuk customer…" />
-                  <select name="status" defaultValue={t.status === "open" ? "resolved" : t.status}>
+                  <input
+                    name="reply"
+                    required
+                    defaultValue={t.admin_reply}
+                    placeholder="Tulis balasan untuk customer…"
+                  />
+                  <select
+                    name="status"
+                    defaultValue={t.status === "open" ? "resolved" : t.status}
+                  >
                     <option value="in_progress">Diproses</option>
                     <option value="resolved">Selesai</option>
                   </select>
@@ -608,8 +791,8 @@ export default function AdminCommander({
           <section className="panel">
             <h2>Konfigurasi Link Saweria, Harga &amp; Kuota</h2>
             <p className="muted" style={{ marginTop: 0 }}>
-              Ubah tautan Saweria Anda di sini. Perubahan langsung diterapkan di halaman
-              pemilihan paket dan layar upgrade seluruh pelanggan.
+              Ubah tautan Saweria Anda di sini. Perubahan langsung diterapkan di
+              halaman pemilihan paket dan layar upgrade seluruh pelanggan.
             </p>
             <form
               key={data.platformConfig.updated_at}
@@ -653,42 +836,79 @@ export default function AdminCommander({
                 </label>
                 <label>
                   Harga Pro / bulan (Rp)
-                  <input name="proPrice" type="number" min={0} required defaultValue={data.platformConfig.pro_price} />
+                  <input
+                    name="proPrice"
+                    type="number"
+                    min={0}
+                    required
+                    defaultValue={data.platformConfig.pro_price}
+                  />
                 </label>
                 <label>
                   Harga Business / bulan (Rp)
-                  <input name="businessPrice" type="number" min={0} required defaultValue={data.platformConfig.business_price} />
+                  <input
+                    name="businessPrice"
+                    type="number"
+                    min={0}
+                    required
+                    defaultValue={data.platformConfig.business_price}
+                  />
                 </label>
                 <label>
                   Kuota Scan Nota AI Pro / bulan
-                  <input name="proOcrQuota" type="number" min={0} required defaultValue={data.platformConfig.pro_ocr_quota} />
+                  <input
+                    name="proOcrQuota"
+                    type="number"
+                    min={0}
+                    required
+                    defaultValue={data.platformConfig.pro_ocr_quota}
+                  />
                 </label>
                 <label>
                   Kuota Scan Nota AI Business / bulan
-                  <input name="businessOcrQuota" type="number" min={0} required defaultValue={data.platformConfig.business_ocr_quota} />
+                  <input
+                    name="businessOcrQuota"
+                    type="number"
+                    min={0}
+                    required
+                    defaultValue={data.platformConfig.business_ocr_quota}
+                  />
                 </label>
                 <label>
                   Nomor WhatsApp bantuan (opsional)
-                  <input name="supportWhatsapp" defaultValue={data.platformConfig.support_whatsapp} placeholder="0812xxxx" />
+                  <input
+                    name="supportWhatsapp"
+                    defaultValue={data.platformConfig.support_whatsapp}
+                    placeholder="0812xxxx"
+                  />
                 </label>
               </div>
               <label>
                 Instruksi pembayaran untuk customer
-                <textarea name="paymentInstructions" required defaultValue={data.platformConfig.payment_instructions} />
+                <textarea
+                  name="paymentInstructions"
+                  required
+                  defaultValue={data.platformConfig.payment_instructions}
+                />
               </label>
               <button className="primary" disabled={busy}>
                 Simpan Pengaturan Saweria
               </button>
             </form>
             <div className="insight-item" style={{ marginTop: 20 }}>
-              <strong>Endpoint Webhook Otomatis Saweria (untuk produksi HTTPS)</strong>
+              <strong>
+                Endpoint Webhook Otomatis Saweria (untuk produksi HTTPS)
+              </strong>
               <p>
-                Buka Dashboard Saweria → <b>Integrations / Webhook</b> → aktifkan HTTP
-                Webhook ke{" "}
-                <span className="mono">https://domain-anda/api/saweria/webhook</span>.
-                Masukkan Stream Key Saweria Anda ke environment variable{" "}
-                <span className="mono">SAWERIA_STREAM_KEY</span> agar sistem memverifikasi
-                header resmi <span className="mono">Saweria-Callback-Signature</span>{" "}
+                Buka Dashboard Saweria → <b>Integrations / Webhook</b> →
+                aktifkan HTTP Webhook ke{" "}
+                <span className="mono">
+                  https://domain-anda/api/saweria/webhook
+                </span>
+                . Masukkan Stream Key Saweria Anda ke environment variable{" "}
+                <span className="mono">SAWERIA_STREAM_KEY</span> agar sistem
+                memverifikasi header resmi{" "}
+                <span className="mono">Saweria-Callback-Signature</span>{" "}
                 (HMAC-SHA256) dan otomatis mengaktifkan paket Pro/Business.
               </p>
             </div>
@@ -697,7 +917,9 @@ export default function AdminCommander({
 
         {tab === "Log Audit" && (
           <section className="panel">
-            <h2>Log Aktivitas &amp; Perubahan Admin ({data.auditLogs.length})</h2>
+            <h2>
+              Log Aktivitas &amp; Perubahan Admin ({data.auditLogs.length})
+            </h2>
             <div className="table-wrap">
               <table>
                 <thead>
@@ -713,14 +935,18 @@ export default function AdminCommander({
                   {data.auditLogs.map((log) => (
                     <tr key={log.id}>
                       <td style={{ fontSize: 12 }}>
-                        {new Date(log.created_at).toLocaleString("id-ID")}
+                        {new Date(log.created_at).toLocaleString("id-ID", {
+                          timeZone: "Asia/Jakarta",
+                        })}
                       </td>
                       <td className="mono">{log.actor_username}</td>
                       <td>{log.business_name || "—"}</td>
                       <td>
                         <span className="badge">{log.action}</span>
                       </td>
-                      <td style={{ whiteSpace: "normal", minWidth: 260 }}>{log.detail}</td>
+                      <td style={{ whiteSpace: "normal", minWidth: 260 }}>
+                        {log.detail}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -729,20 +955,108 @@ export default function AdminCommander({
           </section>
         )}
 
-        {/* Modal Edit / Commander Customer */}
-        {editingBiz && (
-          <div className="modal" onClick={() => setEditingBiz(null)}>
-            <section className="modal-card" onClick={(e) => e.stopPropagation()}>
+        {/* Modal Penolakan Pengajuan Saweria */}
+        {rejectingReq && (
+          <div className="modal" onClick={() => setRejectingReq(null)}>
+            <section
+              className="modal-card"
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="section-head">
                 <div>
-                  <h2>Kelola Usaha: {editingBiz.name}</h2>
-                  <small className="mono">Owner: {editingBiz.owner_username}</small>
+                  <h2>Tolak Pengajuan: {rejectingReq.business_name}</h2>
+                  <small className="mono">
+                    {rejectingReq.username} · {money(rejectingReq.amount)}
+                  </small>
                 </div>
-                <button type="button" className="sm ghost" onClick={() => setEditingBiz(null)}>
+                <button
+                  type="button"
+                  className="sm ghost"
+                  onClick={() => setRejectingReq(null)}
+                >
                   Tutup ×
                 </button>
               </div>
               <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const res = await exec(
+                    {
+                      action: "resolve_subscription",
+                      requestId: rejectingReq.id,
+                      decision: "reject",
+                      adminNote: rejectNote,
+                    },
+                    "Pengajuan ditolak dan catatan dikirim ke customer.",
+                  );
+                  if (res) setRejectingReq(null);
+                }}
+              >
+                <div className="preset-chips" style={{ marginBottom: 12 }}>
+                  {[
+                    "Mutasi Saweria belum ditemukan",
+                    "Nominal belum sesuai paket",
+                    "Username pada pesan Saweria tidak cocok",
+                  ].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      className="preset-chip"
+                      onClick={() => setRejectNote(preset)}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                <label>
+                  Alasan penolakan (tampil di halaman Langganan customer)
+                  <textarea
+                    required
+                    value={rejectNote}
+                    onChange={(e) => setRejectNote(e.target.value)}
+                  />
+                </label>
+                <div className="row-actions">
+                  <button className="danger" disabled={busy}>
+                    Konfirmasi Tolak
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => setRejectingReq(null)}
+                  >
+                    Batal
+                  </button>
+                </div>
+              </form>
+            </section>
+          </div>
+        )}
+
+        {/* Modal Edit / Commander Customer */}
+        {editingBiz && (
+          <div className="modal" onClick={() => setEditingBiz(null)}>
+            <section
+              className="modal-card"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="section-head">
+                <div>
+                  <h2>Kelola Usaha: {editingBiz.name}</h2>
+                  <small className="mono">
+                    Owner: {editingBiz.owner_username}
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  className="sm ghost"
+                  onClick={() => setEditingBiz(null)}
+                >
+                  Tutup ×
+                </button>
+              </div>
+              <form
+                key={editingBiz.id}
                 onSubmit={async (e) => {
                   e.preventDefault();
                   const f = new FormData(e.currentTarget);
@@ -752,9 +1066,9 @@ export default function AdminCommander({
                       businessId: editingBiz.id,
                       name: f.get("name"),
                       type: f.get("type"),
-                      plan: f.get("plan") as PlanId,
-                      addDays: Number(f.get("addDays") || 0),
-                      ocrQuota: Number(f.get("ocrQuota")),
+                      plan: editPlan,
+                      addDays: editAddDays,
+                      ocrQuota: editQuota,
                       resetOcrUsed: f.get("resetOcrUsed") === "on",
                       isActive: f.get("isActive") === "on",
                       notes: f.get("notes"),
@@ -767,7 +1081,11 @@ export default function AdminCommander({
                 <div className="form-grid-2">
                   <label>
                     Nama usaha
-                    <input name="name" defaultValue={editingBiz.name} required />
+                    <input
+                      name="name"
+                      defaultValue={editingBiz.name}
+                      required
+                    />
                   </label>
                   <label>
                     Jenis usaha
@@ -780,7 +1098,13 @@ export default function AdminCommander({
                   </label>
                   <label>
                     Paket aktif
-                    <select name="plan" defaultValue={editingBiz.plan}>
+                    <select
+                      name="plan"
+                      value={editPlan}
+                      onChange={(e) =>
+                        handlePlanSelectChange(e.target.value as PlanId)
+                      }
+                    >
                       <option value="basic">Basic (Gratis)</option>
                       <option value="pro">Pro</option>
                       <option value="business">Business</option>
@@ -788,24 +1112,52 @@ export default function AdminCommander({
                   </label>
                   <label>
                     Tambah masa aktif (hari, 0 = tetap)
-                    <input name="addDays" type="number" min={0} defaultValue={0} />
+                    <input
+                      name="addDays"
+                      type="number"
+                      min={0}
+                      value={editAddDays}
+                      onChange={(e) =>
+                        setEditAddDays(Math.max(0, Number(e.target.value) || 0))
+                      }
+                    />
                   </label>
                   <label>
                     Kuota nota AI
-                    <input name="ocrQuota" type="number" min={0} defaultValue={editingBiz.ocr_quota} />
+                    <input
+                      name="ocrQuota"
+                      type="number"
+                      min={0}
+                      value={editQuota}
+                      onChange={(e) =>
+                        setEditQuota(Math.max(0, Number(e.target.value) || 0))
+                      }
+                    />
                   </label>
-                  <div style={{ display: "grid", alignContent: "center", gap: 6 }}>
+                  <div
+                    style={{ display: "grid", alignContent: "center", gap: 6 }}
+                  >
                     <label className="check" style={{ margin: 0 }}>
-                      <input type="checkbox" name="resetOcrUsed" /> Reset pemakaian nota (0)
+                      <input type="checkbox" name="resetOcrUsed" /> Reset
+                      pemakaian nota (0)
                     </label>
                     <label className="check" style={{ margin: 0 }}>
-                      <input type="checkbox" name="isActive" defaultChecked={Boolean(editingBiz.is_active)} /> Usaha aktif
+                      <input
+                        type="checkbox"
+                        name="isActive"
+                        defaultChecked={Boolean(editingBiz.is_active)}
+                      />{" "}
+                      Usaha aktif
                     </label>
                   </div>
                 </div>
                 <label>
                   Catatan internal Admin Commander
-                  <textarea name="notes" defaultValue={editingBiz.notes} placeholder="Catatan pendampingan customer…" />
+                  <textarea
+                    name="notes"
+                    defaultValue={editingBiz.notes}
+                    placeholder="Catatan pendampingan customer…"
+                  />
                 </label>
                 <button className="primary full-btn" disabled={busy}>
                   Simpan Perubahan Usaha
@@ -814,7 +1166,11 @@ export default function AdminCommander({
 
               {editingBiz.owner_id && (
                 <form
-                  style={{ marginTop: 18, paddingTop: 16, borderTop: "1px solid var(--border)" }}
+                  style={{
+                    marginTop: 18,
+                    paddingTop: 16,
+                    borderTop: "1px solid var(--border)",
+                  }}
                   onSubmit={async (e) => {
                     e.preventDefault();
                     const form = e.currentTarget;
@@ -831,11 +1187,21 @@ export default function AdminCommander({
                   }}
                 >
                   <h3>
-                    <IconUsers size={14} style={{ verticalAlign: "middle", marginRight: 6 }} />
+                    <IconUsers
+                      size={14}
+                      style={{ verticalAlign: "middle", marginRight: 6 }}
+                    />
                     Reset Password Pemilik ({editingBiz.owner_username})
                   </h3>
                   <div className="row-actions">
-                    <input name="newPassword" type="text" minLength={6} required placeholder="Password baru (min. 6 karakter)" style={{ flex: 1 }} />
+                    <input
+                      name="newPassword"
+                      type="text"
+                      minLength={6}
+                      required
+                      placeholder="Password baru (min. 6 karakter)"
+                      style={{ flex: 1 }}
+                    />
                     <button className="danger sm" disabled={busy}>
                       Reset Password
                     </button>
@@ -849,25 +1215,49 @@ export default function AdminCommander({
         {/* Modal Commander POS Inspection & Fix */}
         {inspectState && (
           <div className="modal" onClick={() => setInspectState(null)}>
-            <section className="modal-card wide" onClick={(e) => e.stopPropagation()}>
+            <section
+              className="modal-card wide"
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="section-head">
                 <div>
-                  <span className="badge badge-warn">Mode Bantuan Admin Commander</span>
+                  <span className="badge badge-warn">
+                    Mode Bantuan Admin Commander
+                  </span>
                   <h2 style={{ marginTop: 6 }}>
                     Inspeksi &amp; Koreksi POS: {inspectName}
                   </h2>
                   <small>
-                    Setiap perbaikan stok, produk, atau refund langsung tercatat di Log Audit.
+                    Setiap perbaikan stok, opname, atau refund langsung tercatat
+                    di Log Audit.
                   </small>
                 </div>
-                <button type="button" className="sm ghost" onClick={() => setInspectState(null)}>
+                <button
+                  type="button"
+                  className="sm ghost"
+                  onClick={() => setInspectState(null)}
+                >
                   Tutup ×
                 </button>
               </div>
 
               <div className="grid-2">
                 <div>
-                  <h3>Produk &amp; Koreksi Stok ({inspectState.products.length})</h3>
+                  <div className="section-head" style={{ marginBottom: 8 }}>
+                    <h3 style={{ margin: 0 }}>
+                      Produk &amp; Koreksi Stok ({inspectState.products.length})
+                    </h3>
+                    <input
+                      style={{
+                        maxWidth: 180,
+                        padding: "5px 10px",
+                        fontSize: 12,
+                      }}
+                      placeholder="Filter produk…"
+                      value={inspectSearch}
+                      onChange={(e) => setInspectSearch(e.target.value)}
+                    />
+                  </div>
                   <div className="table-wrap">
                     <table>
                       <thead>
@@ -879,68 +1269,78 @@ export default function AdminCommander({
                         </tr>
                       </thead>
                       <tbody>
-                        {inspectState.products.map((p) => (
-                          <tr key={p.id}>
-                            <td>
-                              <b>{p.name}</b>
-                              <small className="mono">{p.sku}</small>
-                            </td>
-                            <td className="tabular">{money(p.price)}</td>
-                            <td className="tabular">{p.track_stock ? p.stock : "Jasa"}</td>
-                            <td>
-                              {p.track_stock ? (
-                                <div className="row-actions">
-                                  <button
-                                    type="button"
-                                    className="sm"
-                                    disabled={busy}
-                                    onClick={() =>
-                                      exec(
-                                        {
-                                          action: "pos_override",
-                                          businessId: inspectState.settings.businessId,
-                                          payload: {
-                                            action: "stock",
-                                            productId: p.id,
-                                            quantity: 1,
-                                            reason: "Koreksi bantuan admin",
+                        {inspectState.products
+                          .filter((p) =>
+                            `${p.name} ${p.sku}`
+                              .toLowerCase()
+                              .includes(inspectSearch.toLowerCase()),
+                          )
+                          .map((p) => (
+                            <tr key={p.id}>
+                              <td>
+                                <b>{p.name}</b>
+                                <small className="mono">{p.sku}</small>
+                              </td>
+                              <td className="tabular">{money(p.price)}</td>
+                              <td className="tabular">
+                                {p.track_stock ? p.stock : "Jasa"}
+                              </td>
+                              <td>
+                                {p.track_stock ? (
+                                  <div className="row-actions">
+                                    <button
+                                      type="button"
+                                      className="sm"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        exec(
+                                          {
+                                            action: "pos_override",
+                                            businessId:
+                                              inspectState.settings.businessId,
+                                            payload: {
+                                              action: "stock",
+                                              productId: p.id,
+                                              quantity: 1,
+                                              reason: "Koreksi bantuan admin",
+                                            },
                                           },
-                                        },
-                                        `Stok ${p.name} ditambah +1.`,
-                                      )
-                                    }
-                                  >
-                                    +1
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="sm"
-                                    disabled={busy || p.stock <= 0}
-                                    onClick={() =>
-                                      exec(
-                                        {
-                                          action: "pos_override",
-                                          businessId: inspectState.settings.businessId,
-                                          payload: {
-                                            action: "stock",
-                                            productId: p.id,
-                                            quantity: -1,
-                                            reason: "Koreksi bantuan admin",
+                                          `Stok ${p.name} ditambah +1.`,
+                                        )
+                                      }
+                                    >
+                                      +1
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="sm"
+                                      disabled={busy || p.stock <= 0}
+                                      onClick={() =>
+                                        exec(
+                                          {
+                                            action: "pos_override",
+                                            businessId:
+                                              inspectState.settings.businessId,
+                                            payload: {
+                                              action: "stock",
+                                              productId: p.id,
+                                              quantity: -1,
+                                              reason: "Koreksi bantuan admin",
+                                            },
                                           },
-                                        },
-                                        `Stok ${p.name} dikurangi -1.`,
-                                      )
-                                    }
-                                  >
-                                    −1
-                                  </button>
-                                </div>
-                              ) : (
-                                "—"
-                              )}
-                            </td>
-                          </tr>
-                        ))}
+                                          `Stok ${p.name} dikurangi -1.`,
+                                        )
+                                      }
+                                    >
+                                      −1
+                                    </button>
+                                  </div>
+                                ) : (
+                                  "—"
+                                )}
+                              </td>
+                            </tr>
+                          ))}
                       </tbody>
                     </table>
                   </div>
@@ -961,41 +1361,72 @@ export default function AdminCommander({
                       <tbody>
                         {inspectState.sales.slice(0, 15).map((s) => (
                           <tr key={s.id}>
-                            <td className="mono">LABA-{String(s.id).padStart(5, "0")}</td>
+                            <td className="mono">
+                              LABA-{String(s.id).padStart(5, "0")}
+                            </td>
                             <td className="tabular">{money(s.total)}</td>
                             <td>
-                              <span className={`badge ${s.status === "paid" ? "badge-pro" : "badge-danger"}`}>
+                              <span
+                                className={`badge ${s.status === "paid" ? "badge-pro" : "badge-danger"}`}
+                              >
                                 {s.status}
                               </span>
                             </td>
                             <td>
-                              {s.status === "paid" && (
-                                <button
-                                  type="button"
-                                  className="sm danger"
-                                  disabled={busy}
-                                  onClick={() => {
-                                    if (!confirm(`Bantu refund transaksi #${s.id} milik ${inspectName}?`)) return;
-                                    exec(
-                                      {
-                                        action: "pos_override",
-                                        businessId: inspectState.settings.businessId,
-                                        payload: { action: "refund", saleId: s.id },
-                                      },
-                                      `Transaksi #${s.id} berhasil direfund.`,
-                                    );
-                                  }}
-                                >
-                                  Refund
-                                </button>
-                              )}
+                              {s.status === "paid" &&
+                                (confirmRefundSaleId === s.id ? (
+                                  <div className="row-actions">
+                                    <button
+                                      type="button"
+                                      className="sm danger"
+                                      disabled={busy}
+                                      onClick={async () => {
+                                        await exec(
+                                          {
+                                            action: "pos_override",
+                                            businessId:
+                                              inspectState.settings.businessId,
+                                            payload: {
+                                              action: "refund",
+                                              saleId: s.id,
+                                            },
+                                          },
+                                          `Transaksi #${s.id} berhasil direfund.`,
+                                        );
+                                        setConfirmRefundSaleId(null);
+                                      }}
+                                    >
+                                      Ya Refund
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="sm ghost"
+                                      onClick={() =>
+                                        setConfirmRefundSaleId(null)
+                                      }
+                                    >
+                                      Batal
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="sm danger"
+                                    disabled={busy}
+                                    onClick={() => setConfirmRefundSaleId(s.id)}
+                                  >
+                                    Refund
+                                  </button>
+                                ))}
                             </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
-                  {!inspectState.sales.length && <p className="muted">Belum ada transaksi.</p>}
+                  {!inspectState.sales.length && (
+                    <p className="muted">Belum ada transaksi.</p>
+                  )}
                 </div>
               </div>
             </section>

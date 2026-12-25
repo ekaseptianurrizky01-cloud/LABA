@@ -14,7 +14,10 @@ import {
 } from "./auth-service.ts";
 import { commandForBusiness, getStateForBusiness } from "./pos-service.ts";
 import { maskedGeminiKeyHint, isGeminiConfigured } from "./ocr-service.ts";
-import { isGeminiChatConfigured, maskedGeminiChatKeyHint } from "./chat-service.ts";
+import {
+  isGeminiChatConfigured,
+  maskedGeminiChatKeyHint,
+} from "./chat-service.ts";
 import { isBusinessType, isPlanId, PLAN_DEFINITIONS } from "../domain/plans.ts";
 import { integer, text } from "../domain/sale.ts";
 
@@ -27,12 +30,20 @@ function shapeAdminResponse(
 ) {
   const totalBusinesses = businesses.length;
   const proBusinesses = businesses.filter((b) => b.plan === "pro").length;
-  const businessTierCount = businesses.filter((b) => b.plan === "business").length;
+  const businessTierCount = businesses.filter(
+    (b) => b.plan === "business",
+  ).length;
   const basicBusinesses = businesses.filter((b) => b.plan === "basic").length;
   const pendingRequests = requests.filter((r) => r.status === "pending").length;
   const openTickets = tickets.filter((t) => t.status !== "resolved").length;
-  const totalGmv = businesses.reduce((sum, b) => sum + Number(b.total_revenue || 0), 0);
-  const totalOcrUsed = businesses.reduce((sum, b) => sum + Number(b.ocr_used || 0), 0);
+  const totalGmv = businesses.reduce(
+    (sum, b) => sum + Number(b.total_revenue || 0),
+    0,
+  );
+  const totalOcrUsed = businesses.reduce(
+    (sum, b) => sum + Number(b.ocr_used || 0),
+    0,
+  );
 
   return {
     summary: {
@@ -57,9 +68,15 @@ function shapeAdminResponse(
       chatConfigured: isGeminiChatConfigured(),
       chatKeyHint: maskedGeminiChatKeyHint(),
       webhookConfigured: Boolean(
-        (process.env.SAWERIA_STREAM_KEY || process.env.SAWERIA_WEBHOOK_SECRET || "").trim(),
+        (
+          process.env.SAWERIA_STREAM_KEY ||
+          process.env.SAWERIA_WEBHOOK_SECRET ||
+          ""
+        ).trim(),
       ),
-      databaseMode: isPostgresConfigured() ? "PostgreSQL / Supabase" : "SQLite Lokal",
+      databaseMode: isPostgresConfigured()
+        ? "PostgreSQL / Supabase"
+        : "SQLite Lokal",
     },
   };
 }
@@ -110,12 +127,24 @@ export async function getAdminDashboard() {
     const payload = (row?.payload || {}) as Record<string, unknown>;
     const rawPlat = (payload.config || {}) as Record<string, unknown>;
     const config = {
-      saweria_pro_url: String(rawPlat.saweria_pro_url || "https://saweria.co/raiQ"),
-      saweria_business_url: String(rawPlat.saweria_business_url || rawPlat.saweria_pro_url || "https://saweria.co/raiQ"),
+      saweria_pro_url: String(
+        rawPlat.saweria_pro_url || "https://saweria.co/raiQ",
+      ),
+      saweria_business_url: String(
+        rawPlat.saweria_business_url ||
+          rawPlat.saweria_pro_url ||
+          "https://saweria.co/raiQ",
+      ),
       pro_price: Number(rawPlat.pro_price ?? PLAN_DEFINITIONS.pro.priceMonthly),
-      business_price: Number(rawPlat.business_price ?? PLAN_DEFINITIONS.business.priceMonthly),
-      pro_ocr_quota: Number(rawPlat.pro_ocr_quota ?? PLAN_DEFINITIONS.pro.ocrQuotaMonthly),
-      business_ocr_quota: Number(rawPlat.business_ocr_quota ?? PLAN_DEFINITIONS.business.ocrQuotaMonthly),
+      business_price: Number(
+        rawPlat.business_price ?? PLAN_DEFINITIONS.business.priceMonthly,
+      ),
+      pro_ocr_quota: Number(
+        rawPlat.pro_ocr_quota ?? PLAN_DEFINITIONS.pro.ocrQuotaMonthly,
+      ),
+      business_ocr_quota: Number(
+        rawPlat.business_ocr_quota ?? PLAN_DEFINITIONS.business.ocrQuotaMonthly,
+      ),
       payment_instructions: String(
         rawPlat.payment_instructions ||
           "Buka tautan Saweria, bayar sesuai nominal paket, lalu tulis username/email akun LABA pada pesan dukungan.",
@@ -178,7 +207,10 @@ export async function getAdminDashboard() {
   });
 }
 
-export async function adminCommand(actor: SessionUser, input: Record<string, unknown>) {
+export async function adminCommand(
+  actor: SessionUser,
+  input: Record<string, unknown>,
+) {
   if (actor.role !== "super_admin") {
     throw appError("FORBIDDEN", "Akses khusus Admin Commander");
   }
@@ -186,14 +218,27 @@ export async function adminCommand(actor: SessionUser, input: Record<string, unk
 
   if (action === "inspect_business") {
     const businessId = integer(Number(input.businessId), "Usaha", 1);
-    return { state: await getStateForBusiness(businessId, { viewerRole: "super_admin" }) };
+    return {
+      state: await getStateForBusiness(businessId, {
+        viewerRole: "super_admin",
+      }),
+    };
   }
 
   if (action === "pos_override") {
     const businessId = integer(Number(input.businessId), "Usaha", 1);
-    const payload = (input.payload && typeof input.payload === "object" ? input.payload : {}) as Record<string, unknown>;
-    const result = await commandForBusiness(businessId, actor, payload, { isAdminOverride: true });
-    return { result, state: await getStateForBusiness(businessId, { viewerRole: "super_admin" }) };
+    const payload = (
+      input.payload && typeof input.payload === "object" ? input.payload : {}
+    ) as Record<string, unknown>;
+    const result = await commandForBusiness(businessId, actor, payload, {
+      isAdminOverride: true,
+    });
+    return {
+      result,
+      state: await getStateForBusiness(businessId, {
+        viewerRole: "super_admin",
+      }),
+    };
   }
 
   return writeDatabase(async (db) => {
@@ -201,34 +246,77 @@ export async function adminCommand(actor: SessionUser, input: Record<string, unk
     switch (action) {
       case "update_business": {
         const businessId = integer(Number(input.businessId), "Usaha", 1);
-        const biz = await db.get("SELECT * FROM businesses WHERE id=?", [businessId]);
+        const biz = await db.get("SELECT * FROM businesses WHERE id=?", [
+          businessId,
+        ]);
         if (!biz) throw appError("NOT_FOUND", "Usaha tidak ditemukan");
-        const name = input.name !== undefined ? text(input.name, "Nama usaha", 80) : String(biz.name);
-        const type = input.type !== undefined ? String(input.type) : String(biz.type);
+        const name =
+          input.name !== undefined
+            ? text(input.name, "Nama usaha", 80)
+            : String(biz.name);
+        const type =
+          input.type !== undefined ? String(input.type) : String(biz.type);
         if (!isBusinessType(type)) throw Error("Jenis usaha tidak valid");
-        const plan = input.plan !== undefined ? String(input.plan) : String(biz.plan);
+        const plan =
+          input.plan !== undefined ? String(input.plan) : String(biz.plan);
         if (!isPlanId(plan)) throw Error("Paket tidak valid");
-        const isActive = input.isActive !== undefined ? (input.isActive ? 1 : 0) : Number(biz.is_active);
-        const notes = input.notes !== undefined ? String(input.notes).trim().slice(0, 500) : String(biz.notes || "");
+        const isActive =
+          input.isActive !== undefined
+            ? input.isActive
+              ? 1
+              : 0
+            : Number(biz.is_active);
+        const notes =
+          input.notes !== undefined
+            ? String(input.notes).trim().slice(0, 500)
+            : String(biz.notes || "");
 
-        let ocrQuota = input.ocrQuota !== undefined ? integer(Number(input.ocrQuota), "Kuota nota", 0, 100000) : Number(biz.ocr_quota);
-        let ocrUsed = input.ocrUsed !== undefined ? integer(Number(input.ocrUsed), "Nota terpakai", 0, 100000) : Number(biz.ocr_used);
+        let ocrQuota =
+          input.ocrQuota !== undefined
+            ? integer(Number(input.ocrQuota), "Kuota nota", 0, 100000)
+            : Number(biz.ocr_quota);
+        let ocrUsed =
+          input.ocrUsed !== undefined
+            ? integer(Number(input.ocrUsed), "Nota terpakai", 0, 100000)
+            : Number(biz.ocr_used);
         if (input.resetOcrUsed === true) ocrUsed = 0;
-        if (plan !== biz.plan && input.ocrQuota === undefined) {
+        if (plan !== biz.plan) {
           const config = await getPlatformConfigWithDb(db);
-          ocrQuota = plan === "business" ? config.business_ocr_quota : plan === "pro" ? config.pro_ocr_quota : 0;
+          const upgradingFromBasicZero =
+            biz.plan === "basic" && plan !== "basic" && ocrQuota === 0;
+          if (input.ocrQuota === undefined || upgradingFromBasicZero) {
+            ocrQuota =
+              plan === "business"
+                ? config.business_ocr_quota
+                : plan === "pro"
+                  ? config.pro_ocr_quota
+                  : 0;
+          } else if (plan === "basic" && input.ocrQuota === undefined) {
+            ocrQuota = 0;
+          }
         }
 
-        let planExpiresAt: string | null = biz.plan_expires_at ? String(biz.plan_expires_at) : null;
+        let planExpiresAt: string | null = biz.plan_expires_at
+          ? String(biz.plan_expires_at)
+          : null;
         if (input.addDays && Number(input.addDays) > 0) {
           const days = integer(Number(input.addDays), "Tambah hari", 1, 3650);
-          const baseMs = planExpiresAt && Date.parse(planExpiresAt) > Date.now() ? Date.parse(planExpiresAt) : Date.now();
-          planExpiresAt = new Date(baseMs + days * 24 * 60 * 60 * 1000).toISOString();
+          const baseMs =
+            planExpiresAt && Date.parse(planExpiresAt) > Date.now()
+              ? Date.parse(planExpiresAt)
+              : Date.now();
+          planExpiresAt = new Date(
+            baseMs + days * 24 * 60 * 60 * 1000,
+          ).toISOString();
         } else if (input.planExpiresAt === "") {
           planExpiresAt = null;
-        } else if (typeof input.planExpiresAt === "string" && input.planExpiresAt.trim()) {
+        } else if (
+          typeof input.planExpiresAt === "string" &&
+          input.planExpiresAt.trim()
+        ) {
           const parsed = Date.parse(input.planExpiresAt);
-          if (Number.isFinite(parsed)) planExpiresAt = new Date(parsed).toISOString();
+          if (Number.isFinite(parsed))
+            planExpiresAt = new Date(parsed).toISOString();
         } else if (plan === "basic" && input.plan === "basic") {
           planExpiresAt = null;
         }
@@ -237,7 +325,17 @@ export async function adminCommand(actor: SessionUser, input: Record<string, unk
           `UPDATE businesses
            SET name=?, type=?, plan=?, plan_selected=1, plan_expires_at=?, ocr_quota=?, ocr_used=?, is_active=?, notes=?
            WHERE id=?`,
-          [name, type, plan, planExpiresAt, ocrQuota, ocrUsed, isActive, notes, businessId],
+          [
+            name,
+            type,
+            plan,
+            planExpiresAt,
+            ocrQuota,
+            ocrUsed,
+            isActive,
+            notes,
+            businessId,
+          ],
         );
         await db.run(
           "INSERT INTO audit_logs(actor_user_id,actor_username,target_business_id,action,detail,created_at) VALUES(?,?,?,?,?,?)",
@@ -260,23 +358,45 @@ export async function adminCommand(actor: SessionUser, input: Record<string, unk
         if (decision !== "approve" && decision !== "reject") {
           throw Error("Keputusan harus approve atau reject");
         }
-        const adminNote = String(input.adminNote || "").trim().slice(0, 300);
-        const reqRow = await db.get("SELECT * FROM subscription_requests WHERE id=?", [requestId]);
-        if (!reqRow) throw appError("NOT_FOUND", "Permintaan upgrade tidak ditemukan");
-        if (reqRow.status !== "pending") throw Error("Permintaan ini sudah diproses sebelumnya");
+        const adminNote = String(input.adminNote || "")
+          .trim()
+          .slice(0, 300);
+        const reqRow = await db.get(
+          "SELECT * FROM subscription_requests WHERE id=?",
+          [requestId],
+        );
+        if (!reqRow)
+          throw appError("NOT_FOUND", "Permintaan upgrade tidak ditemukan");
+        if (reqRow.status !== "pending")
+          throw Error("Permintaan ini sudah diproses sebelumnya");
 
         const businessId = Number(reqRow.business_id);
-        const biz = await db.get("SELECT * FROM businesses WHERE id=?", [businessId]);
+        const biz = await db.get("SELECT * FROM businesses WHERE id=?", [
+          businessId,
+        ]);
         if (!biz) throw appError("NOT_FOUND", "Usaha tidak ditemukan");
 
         if (decision === "approve") {
-          const targetPlan = reqRow.requested_plan === "business" ? "business" : "pro";
+          const targetPlan =
+            reqRow.requested_plan === "business" ? "business" : "pro";
           const config = await getPlatformConfigWithDb(db);
-          const quota = targetPlan === "business" ? config.business_ocr_quota : config.pro_ocr_quota;
-          const days = input.durationDays ? integer(Number(input.durationDays), "Durasi hari", 1, 3650) : 30;
-          const existingExp = biz.plan_expires_at ? Date.parse(String(biz.plan_expires_at)) : 0;
-          const baseMs = existingExp > Date.now() && biz.plan === targetPlan ? existingExp : Date.now();
-          const newExpiresAt = new Date(baseMs + days * 24 * 60 * 60 * 1000).toISOString();
+          const quota =
+            targetPlan === "business"
+              ? config.business_ocr_quota
+              : config.pro_ocr_quota;
+          const days = input.durationDays
+            ? integer(Number(input.durationDays), "Durasi hari", 1, 3650)
+            : 30;
+          const existingExp = biz.plan_expires_at
+            ? Date.parse(String(biz.plan_expires_at))
+            : 0;
+          const baseMs =
+            existingExp > Date.now() && biz.plan === targetPlan
+              ? existingExp
+              : Date.now();
+          const newExpiresAt = new Date(
+            baseMs + days * 24 * 60 * 60 * 1000,
+          ).toISOString();
 
           await db.run(
             "UPDATE businesses SET plan=?, plan_selected=1, plan_expires_at=?, ocr_quota=?, ocr_used=0 WHERE id=?",
@@ -284,20 +404,45 @@ export async function adminCommand(actor: SessionUser, input: Record<string, unk
           );
           await db.run(
             "UPDATE subscription_requests SET status='approved', admin_note=?, resolved_at=?, resolved_by=? WHERE id=?",
-            [adminNote || `Paket ${PLAN_DEFINITIONS[targetPlan].name} aktif ${days} hari.`, now, actor.username, requestId],
+            [
+              adminNote ||
+                `Paket ${PLAN_DEFINITIONS[targetPlan].name} aktif ${days} hari.`,
+              now,
+              actor.username,
+              requestId,
+            ],
           );
           await db.run(
             "INSERT INTO audit_logs(actor_user_id,actor_username,target_business_id,action,detail,created_at) VALUES(?,?,?,?,?,?)",
-            [actor.id, actor.username, businessId, "approve_subscription", `Saweria #${requestId} disetujui -> ${targetPlan.toUpperCase()} (${days} hari, kuota ${quota} nota)`, now],
+            [
+              actor.id,
+              actor.username,
+              businessId,
+              "approve_subscription",
+              `Saweria #${requestId} disetujui -> ${targetPlan.toUpperCase()} (${days} hari, kuota ${quota} nota)`,
+              now,
+            ],
           );
         } else {
           await db.run(
             "UPDATE subscription_requests SET status='rejected', admin_note=?, resolved_at=?, resolved_by=? WHERE id=?",
-            [adminNote || "Pembayaran belum ditemukan di mutasi Saweria.", now, actor.username, requestId],
+            [
+              adminNote || "Pembayaran belum ditemukan di mutasi Saweria.",
+              now,
+              actor.username,
+              requestId,
+            ],
           );
           await db.run(
             "INSERT INTO audit_logs(actor_user_id,actor_username,target_business_id,action,detail,created_at) VALUES(?,?,?,?,?,?)",
-            [actor.id, actor.username, businessId, "reject_subscription", `Saweria #${requestId} ditolak: ${adminNote || "Belum terverifikasi"}`, now],
+            [
+              actor.id,
+              actor.username,
+              businessId,
+              "reject_subscription",
+              `Saweria #${requestId} ditolak: ${adminNote || "Belum terverifikasi"}`,
+              now,
+            ],
           );
         }
         invalidateSessionsForBusiness(businessId);
@@ -311,7 +456,10 @@ export async function adminCommand(actor: SessionUser, input: Record<string, unk
           throw Error("Status tiket tidak valid");
         }
         const reply = text(input.adminReply, "Balasan admin", 1000);
-        const ticket = await db.get("SELECT * FROM support_tickets WHERE id=?", [ticketId]);
+        const ticket = await db.get(
+          "SELECT * FROM support_tickets WHERE id=?",
+          [ticketId],
+        );
         if (!ticket) throw appError("NOT_FOUND", "Tiket tidak ditemukan");
         await db.run(
           "UPDATE support_tickets SET status=?, admin_reply=?, updated_at=? WHERE id=?",
@@ -319,7 +467,14 @@ export async function adminCommand(actor: SessionUser, input: Record<string, unk
         );
         await db.run(
           "INSERT INTO audit_logs(actor_user_id,actor_username,target_business_id,action,detail,created_at) VALUES(?,?,?,?,?,?)",
-          [actor.id, actor.username, Number(ticket.business_id), "reply_ticket", `Balas tiket #${ticketId} (${status})`, now],
+          [
+            actor.id,
+            actor.username,
+            Number(ticket.business_id),
+            "reply_ticket",
+            `Balas tiket #${ticketId} (${status})`,
+            now,
+          ],
         );
         return { ok: true };
       }
@@ -327,14 +482,28 @@ export async function adminCommand(actor: SessionUser, input: Record<string, unk
       case "reset_user_password": {
         const userId = integer(Number(input.userId), "Pengguna", 1);
         const newPassword = String(input.newPassword || "");
-        if (newPassword.length < 6) throw Error("Password baru minimal 6 karakter");
-        const target = await db.get("SELECT id, username, business_id FROM users WHERE id=?", [userId]);
+        if (newPassword.length < 6)
+          throw Error("Password baru minimal 6 karakter");
+        const target = await db.get(
+          "SELECT id, username, business_id FROM users WHERE id=?",
+          [userId],
+        );
         if (!target) throw appError("NOT_FOUND", "Akun tidak ditemukan");
-        await db.run("UPDATE users SET password_hash=? WHERE id=?", [hashPassword(newPassword), userId]);
+        await db.run("UPDATE users SET password_hash=? WHERE id=?", [
+          hashPassword(newPassword),
+          userId,
+        ]);
         await db.run("DELETE FROM sessions WHERE user_id=?", [userId]);
         await db.run(
           "INSERT INTO audit_logs(actor_user_id,actor_username,target_business_id,action,detail,created_at) VALUES(?,?,?,?,?,?)",
-          [actor.id, actor.username, target.business_id ? Number(target.business_id) : null, "reset_password", `Reset password untuk akun ${target.username}`, now],
+          [
+            actor.id,
+            actor.username,
+            target.business_id ? Number(target.business_id) : null,
+            "reset_password",
+            `Reset password untuk akun ${target.username}`,
+            now,
+          ],
         );
         invalidateSessionsForUser(userId);
         return { ok: true };
@@ -342,35 +511,78 @@ export async function adminCommand(actor: SessionUser, input: Record<string, unk
 
       case "update_platform_config": {
         const proUrl = text(input.saweriaProUrl, "Link Saweria Pro", 300);
-        const bizUrl = text(input.saweriaBusinessUrl, "Link Saweria Business", 300);
+        const bizUrl = text(
+          input.saweriaBusinessUrl,
+          "Link Saweria Business",
+          300,
+        );
         for (const u of [proUrl, bizUrl]) {
           let parsed: URL;
           try {
             parsed = new URL(u);
           } catch {
-            throw Error("Format URL Saweria tidak valid (contoh: https://saweria.co/namaanda)");
+            throw Error(
+              "Format URL Saweria tidak valid (contoh: https://saweria.co/namaanda)",
+            );
           }
           if (!["http:", "https:"].includes(parsed.protocol)) {
             throw Error("URL Saweria harus diawali https:// atau http://");
           }
         }
         const proPrice = integer(Number(input.proPrice), "Harga Pro", 0);
-        const bizPrice = integer(Number(input.businessPrice), "Harga Business", 0);
-        const proQuota = integer(Number(input.proOcrQuota), "Kuota nota Pro", 0, 100000);
-        const bizQuota = integer(Number(input.businessOcrQuota), "Kuota nota Business", 0, 100000);
-        const instructions = text(input.paymentInstructions, "Instruksi pembayaran", 1000);
-        const supportWhatsapp = String(input.supportWhatsapp || "").trim().slice(0, 40);
+        const bizPrice = integer(
+          Number(input.businessPrice),
+          "Harga Business",
+          0,
+        );
+        const proQuota = integer(
+          Number(input.proOcrQuota),
+          "Kuota nota Pro",
+          0,
+          100000,
+        );
+        const bizQuota = integer(
+          Number(input.businessOcrQuota),
+          "Kuota nota Business",
+          0,
+          100000,
+        );
+        const instructions = text(
+          input.paymentInstructions,
+          "Instruksi pembayaran",
+          1000,
+        );
+        const supportWhatsapp = String(input.supportWhatsapp || "")
+          .trim()
+          .slice(0, 40);
 
         await db.run(
           `UPDATE platform_config
            SET saweria_pro_url=?, saweria_business_url=?, pro_price=?, business_price=?,
                pro_ocr_quota=?, business_ocr_quota=?, payment_instructions=?, support_whatsapp=?, updated_at=?
            WHERE id=1`,
-          [proUrl, bizUrl, proPrice, bizPrice, proQuota, bizQuota, instructions, supportWhatsapp, now],
+          [
+            proUrl,
+            bizUrl,
+            proPrice,
+            bizPrice,
+            proQuota,
+            bizQuota,
+            instructions,
+            supportWhatsapp,
+            now,
+          ],
         );
         await db.run(
           "INSERT INTO audit_logs(actor_user_id,actor_username,target_business_id,action,detail,created_at) VALUES(?,?,?,?,?,?)",
-          [actor.id, actor.username, null, "update_platform_config", `Update Saweria & harga (Pro Rp${proPrice}, Business Rp${bizPrice})`, now],
+          [
+            actor.id,
+            actor.username,
+            null,
+            "update_platform_config",
+            `Update Saweria & harga (Pro Rp${proPrice}, Business Rp${bizPrice})`,
+            now,
+          ],
         );
         invalidatePlatformCache();
         return { ok: true };
